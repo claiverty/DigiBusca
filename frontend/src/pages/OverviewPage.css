@@ -19,7 +19,7 @@
 
 .overview-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -52,6 +52,29 @@
   margin-top: auto;
   color: var(--color-text-faint);
   font-size: 13px;
+}
+
+.overview-metric-link {
+  display: inline-flex;
+  min-height: 0;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+  padding: 0;
+  border: 0;
+  color: var(--color-accent);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.overview-metric-link:hover {
+  color: var(--color-text);
+}
+
+.overview-metric-link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
 }
 
 .google-usage-panel {
@@ -251,6 +274,12 @@
   }
 }
 
+@media (max-width: 920px) {
+  .overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 590px) {
   .overview-page {
     gap: 10px;
@@ -292,7 +321,7 @@
     font-size: 12px;
   }
 
-  .overview-metric:nth-child(3) {
+  .overview-metric-sales {
     min-height: 138px;
     grid-column: 1 / -1;
     order: -1;
@@ -302,13 +331,13 @@
     box-shadow: 0 14px 28px rgba(18, 19, 24, 0.18);
   }
 
-  .overview-metric:nth-child(3) svg,
-  .overview-metric:nth-child(3) span,
-  .overview-metric:nth-child(3) small {
+  .overview-metric-sales svg,
+  .overview-metric-sales span,
+  .overview-metric-sales small {
     color: rgba(255, 255, 255, 0.68);
   }
 
-  .overview-metric:nth-child(3) strong {
+  .overview-metric-sales strong {
     color: #fff;
   }
 

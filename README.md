@@ -72,7 +72,7 @@ O playbook do Cristhian orienta a conversa com uma pergunta por vez, sem presumi
 
 Para gerar rascunhos com o DigiProspector pelo OpenBot, consulte [docs/openbot-outreach.md](docs/openbot-outreach.md).
 
-A carteira registra etapa da conversa, pessoa de contato e próximo passo. Permite pesquisar, ordenar por contato/nome/atualização, filtrar os contatos de hoje e exportar apenas a seleção atual com os dados de acompanhamento. Os filtros de telefone e leads salvos na busca são aplicados aos resultados de cada página; a ordenação também é por página.
+A carteira registra etapa da conversa, pessoa de contato e próximo passo. A data de acompanhamento é um lembrete interno: ela não envia mensagens. Quando a pessoa ainda não respondeu e não existe um próximo passo acordado, mantenha o lead aguardando resposta sem programar outro contato. A carteira permite pesquisar, ordenar por lembrete/nome/atualização, filtrar os lembretes e exportar apenas a seleção atual com os dados de acompanhamento. Os filtros de telefone e leads salvos na busca são aplicados aos resultados de cada página; a ordenação também é por página.
 
 ## Prospecção pelo WhatsApp
 

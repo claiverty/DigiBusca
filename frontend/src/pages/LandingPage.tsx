@@ -396,7 +396,7 @@ export function LandingPage({ onCreateAccount, onSignIn, onShowLegalPage }: Land
                 <MapPin size={13} /> Centro · Formosa, GO
               </p>
               <div className="mini-follow-up">
-                <CalendarDays size={14} /> Próximo contato: amanhã
+                <CalendarDays size={14} /> Lembrete de revisão: amanhã
               </div>
             </div>
           </article>

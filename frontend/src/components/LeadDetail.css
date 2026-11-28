@@ -168,6 +168,19 @@
   align-items: center;
 }
 
+.reminder-quick-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.follow-up-guidance {
+  margin: -8px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .save-feedback {
   color: #4d7657;
   font-size: 12px;

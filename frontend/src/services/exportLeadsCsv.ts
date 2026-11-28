@@ -14,7 +14,7 @@ const headers = [
   'Etapa da conversa',
   'Pessoa de contato',
   'Próximo passo',
-  'Próximo follow-up',
+  'Lembrete para revisar',
   'Observações',
   'Fonte',
   'Consultado em',

@@ -1,4 +1,4 @@
-import { ArrowUpRight, CalendarDays, CircleDollarSign, Compass, Users } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, CircleDollarSign, Compass, MessageCircle, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getGoogleApiUsage, getSales, getSavedLeads, type GoogleApiUsage, type SavedLeadState } from '../services/leadsService'
 import type { Sale } from '../types/sales'
@@ -71,7 +71,8 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
   }, [loadData])
 
   const openLeads = leads.filter((lead) => lead.status !== 'Ganhou' && lead.status !== 'Perdeu')
-  const upcomingFollowUps = leads.filter((lead) => isOpenStatus(lead.status) && isWithinNextWeek(lead.nextFollowUp))
+  const awaitingReplyCount = leads.filter((lead) => lead.status === 'Contatado').length
+  const upcomingReminders = leads.filter((lead) => isOpenStatus(lead.status) && isWithinNextWeek(lead.nextFollowUp))
   const recentSales = sales.slice(0, 3)
   const totalSales = sales.reduce((total, sale) => total + sale.amount, 0)
   const recentLeads = useMemo(() => leads.slice(0, 3), [leads])
@@ -106,7 +107,7 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
         <div>
           <span className="eyebrow">VISÃO GERAL</span>
           <h1>Seu próximo negócio começa aqui.</h1>
-          <p>Veja o que merece atenção e continue sua prospecção.</p>
+          <p>Veja as conversas que aguardam resposta, os lembretes internos e os resultados da prospecção.</p>
         </div>
       </header>
 
@@ -127,12 +128,20 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
           <small>{openLeads.length} em acompanhamento</small>
         </article>
         <article className="overview-metric panel">
-          <CalendarDays size={19} />
-          <span>Próximos follow-ups</span>
-          <strong>{upcomingFollowUps.length}</strong>
-          <small>Para os próximos 7 dias</small>
+          <MessageCircle size={19} />
+          <span>Aguardando resposta</span>
+          <strong>{awaitingReplyCount}</strong>
+          <button className="overview-metric-link" type="button" onClick={() => onNavigate('whatsapp')}>
+            Conferir conversas <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
         </article>
         <article className="overview-metric panel">
+          <CalendarDays size={19} />
+          <span>Lembretes internos</span>
+          <strong>{upcomingReminders.length}</strong>
+          <small>Próximos 7 dias · sem envio automático</small>
+        </article>
+        <article className="overview-metric overview-metric-sales panel">
           <CircleDollarSign size={19} />
           <span>Vendas registradas</span>
           <strong>{formatCurrency(totalSales)}</strong>
@@ -217,7 +226,8 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                 <article className="overview-record" key={lead.leadId}>
                   <div>
                     <strong>{lead.lead?.name ?? 'Lead salvo'}</strong>
-                    <span>{lead.nextFollowUp ? `Próximo contato: ${formatDate(lead.nextFollowUp)}` : 'Sem contato agendado'}</span>
+                    <span>{lead.nextAction || (lead.status === 'Contatado' ? 'Aguardando resposta' : 'Sem próximo passo definido')}</span>
+                    {lead.nextFollowUp && <span>Lembrete interno · {formatDate(lead.nextFollowUp)}</span>}
                     <button className="text-button" type="button" onClick={() => onNavigate('saved')}>
                       Abrir acompanhamento
                     </button>

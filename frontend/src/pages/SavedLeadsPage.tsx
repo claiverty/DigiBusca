@@ -153,7 +153,7 @@ export function SavedLeadsPage({
       if (followUpFilter === 'Todos') return true
       if (!isOpenStatus(lead.status)) return false
       if (followUpFilter === 'Hoje') return lead.nextFollowUp === localDateKey()
-      if (followUpFilter === 'Sem agendamento') return !lead.nextFollowUp
+      if (followUpFilter === 'Sem lembrete') return !lead.nextFollowUp
       if (!lead.nextFollowUp) return false
       const date = toLocalDate(lead.nextFollowUp)
       return followUpFilter === 'Atrasados'
@@ -340,12 +340,12 @@ export function SavedLeadsPage({
   }
 
   function getFollowUpLabel(lead: SavedLeadState) {
-    if (!lead.nextFollowUp) return 'Definir próximo contato'
+    if (!lead.nextFollowUp) return lead.status === 'Contatado' ? 'Aguardando resposta · sem lembrete' : 'Sem lembrete'
     const date = toLocalDate(lead.nextFollowUp)
     const today = getToday()
-    if (date < today) return `Contato atrasado · ${formatFollowUpDate(lead.nextFollowUp)}`
-    if (isSameDay(date, today)) return 'Contato hoje'
-    return `Próximo contato · ${formatFollowUpDate(lead.nextFollowUp)}`
+    if (date < today) return `Lembrete atrasado · ${formatFollowUpDate(lead.nextFollowUp)}`
+    if (isSameDay(date, today)) return 'Lembrete para hoje'
+    return `Lembrete · ${formatFollowUpDate(lead.nextFollowUp)}`
   }
 
   function handleExport() {
@@ -367,7 +367,7 @@ export function SavedLeadsPage({
         <div>
           <span className="eyebrow">ACOMPANHAMENTO</span>
           <h1>Meus leads</h1>
-          <p>Continue suas conversas e acompanhe os próximos contatos.</p>
+          <p>Acompanhe respostas e crie lembretes internos quando houver um próximo passo claro.</p>
         </div>
       </header>
 
@@ -375,14 +375,15 @@ export function SavedLeadsPage({
         <section className="follow-up-agenda panel" aria-labelledby="agenda-title">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">PRIORIDADE</span>
-              <h2 id="agenda-title">O que pede atenção agora</h2>
+              <span className="eyebrow">REVISÃO INTERNA</span>
+              <h2 id="agenda-title">Lembretes programados</h2>
             </div>
             <CalendarClock className="section-muted-icon" size={19} aria-hidden="true" />
           </div>
+          <p className="agenda-guidance">Os lembretes ajudam a revisar a conversa. Eles não enviam mensagens; sem resposta, você pode simplesmente aguardar.</p>
           <div className="lead-priority-summary">
-            <span><strong>{agendaLeads.filter((lead) => toLocalDate(lead.nextFollowUp!) < getToday()).length}</strong> atrasado(s)</span>
-            <span><strong>{unscheduledCount}</strong> sem próximo contato</span>
+            <span><strong>{agendaLeads.filter((lead) => toLocalDate(lead.nextFollowUp!) < getToday()).length}</strong> lembrete(s) atrasado(s)</span>
+            <span><strong>{unscheduledCount}</strong> sem lembrete</span>
           </div>
           {attentionLeads.length > 0 ? (
             <div className="follow-up-agenda-list">
@@ -408,7 +409,7 @@ export function SavedLeadsPage({
             })}
             </div>
           ) : (
-            <p className="agenda-empty">Nenhum contato agendado para os próximos dias.</p>
+            <p className="agenda-empty">Nenhum lembrete programado para os próximos dias.</p>
           )}
         </section>
       )}
@@ -445,11 +446,11 @@ export function SavedLeadsPage({
               <details className="saved-leads-filters">
                 <summary>
                   <CalendarClock size={16} aria-hidden="true" />
-                  {followUpFilter === 'Todos' ? 'Agendamento' : followUpFilter}
+                  {followUpFilter === 'Todos' ? 'Lembretes' : followUpFilter}
                   <ChevronDown size={15} aria-hidden="true" />
                 </summary>
-                <div className="saved-leads-filter-options" role="group" aria-label="Filtrar por próximo contato">
-                  {['Todos', 'Hoje', 'Atrasados', 'Próximos 7 dias', 'Sem agendamento'].map((option) => (
+                <div className="saved-leads-filter-options" role="group" aria-label="Filtrar por lembrete">
+                  {['Todos', 'Hoje', 'Atrasados', 'Próximos 7 dias', 'Sem lembrete'].map((option) => (
                     <button
                       className={followUpFilter === option ? 'active' : ''}
                       type="button"
@@ -459,7 +460,7 @@ export function SavedLeadsPage({
                         event.currentTarget.closest('details')?.removeAttribute('open')
                       }}
                     >
-                      <span>{option === 'Todos' ? 'Todos os agendamentos' : option}</span>
+                      <span>{option === 'Todos' ? 'Todos os lembretes' : option}</span>
                       {followUpFilter === option && <Check size={15} aria-hidden="true" />}
                     </button>
                   ))}
@@ -487,7 +488,7 @@ export function SavedLeadsPage({
               ariaLabel="Ordenar leads por"
               onValueChange={setSortOrder}
               options={[
-                { value: 'followUp', label: 'Próximo contato' },
+                { value: 'followUp', label: 'Data do lembrete' },
                 { value: 'recent', label: 'Atualização recente' },
                 { value: 'name', label: 'Nome da empresa' },
               ]}
@@ -623,7 +624,7 @@ export function SavedLeadsPage({
                 <span />
                 <span>Empresa</span>
                 <span>Status</span>
-                <span>Próximo contato</span>
+                <span>Revisar em</span>
                 <span>Ações</span>
               </div>
               <div className="saved-leads-list">

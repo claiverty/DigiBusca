@@ -34,6 +34,9 @@ um teste controlado de ponta a ponta.
 - `schedule_lead_follow_up` cria um lembrete único por lead usando a coluna
   existente `saved_leads.next_follow_up`. Repetir a mesma data e ação é um
   no-op. É um lembrete para a equipe, sem envio automático de mensagem.
+- A falta de resposta não agenda um novo contato. Sem resposta ou próximo passo
+  combinado, deixe a conversa aguardando; só registre um lembrete quando houver
+  uma razão clara para revisar ou retomar.
 - `request_human_review` pausa apenas a conversa atual e registra o motivo no
   DigiBusca. O cliente não recebe aviso de transferência.
 

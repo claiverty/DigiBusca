@@ -228,6 +228,11 @@ export function LeadDetail({
     }
   }
 
+  function markAwaitingReply() {
+    setNextFollowUp('')
+    setNextAction('Aguardar resposta espontânea.')
+  }
+
   function handleConsentStatusChange(nextStatus: NonNullable<Lead['whatsappConsentStatus']>) {
     setWhatsappConsentStatus(nextStatus)
     if (nextStatus !== 'opted_in' || whatsappConsentStatus !== 'opted_in') {
@@ -418,7 +423,7 @@ export function LeadDetail({
                 />
               </label>
               <label className="detail-field">
-                <span>Próximo contato</span>
+                <span>Lembrete para revisar</span>
                 <DatePicker value={nextFollowUp} onChange={setNextFollowUp} />
               </label>
             </div>
@@ -434,11 +439,13 @@ export function LeadDetail({
               </label>
               <label className="detail-field"><span>Pessoa de contato</span><input value={contactName} maxLength={120} onChange={(event) => setContactName(event.target.value)} placeholder="Nome e função, se informados" /></label>
             </div>
-            <label className="detail-field"><span>Próximo passo</span><input value={nextAction} maxLength={500} onChange={(event) => setNextAction(event.target.value)} placeholder="Ex.: confirmar escopo e prazo; enviar proposta após validar as condições" /></label>
-            <div className="panel-actions">
-              {[1, 3, 7].map((days) => <button className="text-button" type="button" key={days} onClick={() => { const date = new Date(); date.setDate(date.getDate() + days); setNextFollowUp(localDateKey(date)) }}>Retornar em {days} dia(s)</button>)}
-              <button className="text-button" type="button" onClick={() => setNextFollowUp('')}>Limpar agendamento</button>
+            <label className="detail-field"><span>Próximo passo</span><input value={nextAction} maxLength={500} onChange={(event) => setNextAction(event.target.value)} placeholder="Ex.: aguardar resposta; revisar a conversa; confirmar escopo após retorno" /></label>
+            <div className="panel-actions reminder-quick-actions">
+              <button className="text-button" type="button" onClick={markAwaitingReply}><MessageCircle size={14} aria-hidden="true" /> Aguardar resposta</button>
+              {[1, 3, 7].map((days) => <button className="text-button" type="button" key={days} onClick={() => { const date = new Date(); date.setDate(date.getDate() + days); setNextFollowUp(localDateKey(date)) }}>Lembrar em {days} dia(s)</button>)}
+              <button className="text-button" type="button" onClick={() => setNextFollowUp('')}>Remover lembrete</button>
             </div>
+            <p className="follow-up-guidance">Lembretes são internos: servem para revisar a conversa e não enviam mensagens. Sem um próximo passo claro, deixe a pessoa responder no tempo dela.</p>
             <label className="detail-field">
               <span>Observações</span>
               <textarea
