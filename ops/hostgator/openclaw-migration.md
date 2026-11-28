@@ -11,6 +11,14 @@
   com os hooks `before_dispatch`, `message_sending` e `message_sent`, sem
   diagnósticos. O hook de entrada usa o ponto global anterior à execução do
   modelo para registrar e autorizar a conversa no backend.
+- Em 28/11, o plugin foi atualizado para a revisão `9b2311c` e recarregado na
+  geração 3 do Gateway. Os cinco hooks estão carregados. O Gateway aceita
+  sessões isoladas `digibusca-outreach:` com `deliver: false`; o prefixo padrão
+  `hook:` permanece autorizado. O endpoint de saúde retornou HTTP 200.
+- As variáveis e flags diretas de Gemini/OpenBot foram removidas do ambiente do
+  backend e o container foi recriado com a imagem `e98be57`, permanecendo
+  saudável. A configuração do modelo que o OpenClaw usa internamente foi
+  preservada.
 - A API da Evolution está parada, com reinício automático desligado. Seu
   endpoint retorna HTTP 410. O PostgreSQL legado da Evolution permanece ligado
   somente porque o backup diário o usa para criar o dump criptografado; volumes
@@ -18,12 +26,17 @@
 - Uma conversa iniciada por um segundo telefone confirmou que o hook corrigido
   recebe a mensagem e o Cristhian responde pelo WhatsApp. Ainda falta conferir
   que essa conversa e as respostas aparecem no histórico do DigiBusca.
+- A extensão do OpenClaw já está preparada para o rascunho assíncrono do CRM;
+  falta disparar uma solicitação pela sessão autenticada do DigiBusca e conferir
+  o resultado. A geração usa sessão isolada e não entrega mensagens ao WhatsApp.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
-- O timer diário de backup permanece ativo. A execução manual de 23/11 às 22:15
-  BRT incluiu o snapshot OpenClaw verificado pelo CLI oficial; os quatro arquivos
-  `.age` passaram por checksum e conferência do cabeçalho criptografado.
+- O timer diário de backup permanece ativo. A execução manual de 28/11 incluiu
+  o snapshot OpenClaw verificado pelo CLI oficial; os quatro arquivos `.age`
+  passaram por checksum e conferência do cabeçalho criptografado. A instância
+  antiga do OpenBot WhatsApp foi excluída do conjunto de backup, mas seus dados
+  não foram apagados.
 
 ## Arquivos de implantação
 
@@ -80,10 +93,14 @@ limites nem iniciar uma campanha em massa.
 
 ## Verificação pendente
 
-1. Conferir a sincronização da conversa de teste com o histórico do DigiBusca.
-2. Em uma prospecção futura, dentro da janela configurada e com leads elegíveis,
-   conferir um envio autorizado. Esta implantação não enviou mensagem comercial.
-3. Manter a API Evolution parada e os volumes antigos preservados para rollback.
+1. Aplicar a migration `028_remove_legacy_ai_providers.sql` no Supabase de
+   produção. A VPS não possui credencial SQL/Management API e o Chrome conectado
+   não estava acessível por controle remoto durante esta execução.
+2. Pela sessão autenticada do DigiBusca, gerar um rascunho CRM via OpenClaw e
+   conferir a conversa de teste no histórico. A entrega ao WhatsApp permanece
+   desativada neste fluxo.
+3. Manter a prospecção pausada, a API Evolution parada e os volumes antigos
+   preservados para rollback.
 
 ## Limite operacional da VPS
 
@@ -96,13 +113,14 @@ merece nova observação sob tráfego real.
 O OpenClaw usa WhatsApp Web via Baileys e pareamento por QR, não a API oficial
 da Meta. Essa é a sessão ativa da conta DigiBusca. O Gateway está saudável, o
 WhatsApp aparece conectado sem reconexões e `digibusca-sync` está carregado.
-Falta comprovar uma resposta real recebida após a correção do hook.
+Uma resposta real recebida após a correção do hook foi confirmada em 28/11.
+Falta conferir a sincronização dessa conversa no histórico do DigiBusca.
 
 ## Backups
 
-O arquivo `/var/backups/digibusca/evolution/20261124T011541Z` foi criado em
-23/11 às 22:15 BRT. O CLI oficial verificou o snapshot OpenClaw antes da
-criptografia. Os quatro arquivos `.age` passaram por SHA-256 e pelo cabeçalho
+O arquivo `/var/backups/digibusca/evolution/20261128T195156Z` foi criado em
+28/11. O CLI oficial verificou o snapshot OpenClaw antes da criptografia. Os
+quatro arquivos `.age` passaram por SHA-256 e pelo cabeçalho
 `age-encryption.org/v1`; todos estão `root:root`, modo `0600`. A rotina diária
 retém 14 dias, e o timer segue ativo às 03:00 BRT. O snapshot contém a sessão
 WhatsApp e credenciais: mantenha a chave privada fora da VPS e os arquivos

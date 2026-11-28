@@ -144,6 +144,6 @@
     token: "${OPENCLAW_GATEWAY_HOOK_TOKEN}",
     allowedAgentIds: ["main"],
     allowRequestSessionKey: true,
-    allowedSessionKeyPrefixes: ["digibusca-outreach:"],
+    allowedSessionKeyPrefixes: ["hook:", "digibusca-outreach:"],
   },
 }
