@@ -26,6 +26,15 @@ type ConversationRow = {
   created_at: string
   updated_at: string
 }
+type LinkedLeadDetails = {
+  name?: string
+  contactName?: string
+  context: {
+    status?: string
+    conversationStage?: string
+    nextAction?: string
+  }
+}
 
 export type WhatsAppAutomationRuntimeContext = {
   userId: string
@@ -1458,6 +1467,7 @@ export class WhatsAppStore {
         linkedLeadId: row.linked_lead_id ?? undefined,
         linkedLeadContactName: row.linked_lead_id ? linkedLeadDetails.get(row.linked_lead_id)?.contactName : undefined,
         linkedLeadName: row.linked_lead_id ? linkedLeadDetails.get(row.linked_lead_id)?.name : undefined,
+        linkedLeadContext: row.linked_lead_id ? linkedLeadDetails.get(row.linked_lead_id)?.context : undefined,
         automationHandoffNote: row.automation_handoff_note ?? undefined,
         lastMessageAt: row.last_message_at ?? undefined,
         lastMessagePreview: row.last_message_preview ?? undefined,
@@ -1485,7 +1495,7 @@ export class WhatsAppStore {
   async linkConversationToLead(accessToken: string, userId: string, conversationId: string, leadId: string) {
     const client = this.userClient(accessToken)
     const leadResult = await client.from('saved_leads')
-      .select('lead_id, lead_data, contact_name')
+      .select('lead_id, lead_data, contact_name, status, conversation_stage, next_action')
       .eq('user_id', userId)
       .eq('lead_id', leadId)
       .maybeSingle()
@@ -1524,13 +1534,24 @@ export class WhatsAppStore {
       }
     }
 
-    const leadRow = leadResult.data as { lead_data: unknown; contact_name: string | null }
+    const leadRow = leadResult.data as {
+      lead_data: unknown
+      contact_name: string | null
+      status: string | null
+      conversation_stage: string | null
+      next_action: string | null
+    }
     const leadData = leadRow.lead_data
     const leadName = isRecord(leadData) && typeof leadData.name === 'string' ? leadData.name : leadId
     return {
       linkedLeadId: leadId,
       linkedLeadName: leadName,
       ...(leadRow.contact_name ? { linkedLeadContactName: leadRow.contact_name } : {}),
+      linkedLeadContext: {
+        ...(leadRow.status ? { status: leadRow.status } : {}),
+        ...(leadRow.conversation_stage ? { conversationStage: leadRow.conversation_stage } : {}),
+        ...(leadRow.next_action ? { nextAction: leadRow.next_action } : {}),
+      },
     }
   }
 
@@ -1599,6 +1620,7 @@ export class WhatsAppStore {
       linkedLeadId: row.linked_lead_id ?? undefined,
       linkedLeadContactName: row.linked_lead_id ? linkedLeadDetails.get(row.linked_lead_id)?.contactName : undefined,
       linkedLeadName: row.linked_lead_id ? linkedLeadDetails.get(row.linked_lead_id)?.name : undefined,
+      linkedLeadContext: row.linked_lead_id ? linkedLeadDetails.get(row.linked_lead_id)?.context : undefined,
       automationHandoffNote: row.automation_handoff_note ?? undefined,
       lastMessageAt: row.last_message_at ?? undefined,
       lastMessagePreview: row.last_message_preview ?? undefined,
@@ -1613,16 +1635,28 @@ export class WhatsAppStore {
 
   private async getLinkedLeadDetails(accessToken: string, userId: string, conversations: ConversationRow[]) {
     const leadIds = [...new Set(conversations.flatMap((row) => row.linked_lead_id ? [row.linked_lead_id] : []))]
-    if (leadIds.length === 0) return new Map<string, { name?: string; contactName?: string }>()
+    if (leadIds.length === 0) return new Map<string, LinkedLeadDetails>()
     const result = await this.userClient(accessToken).from('saved_leads')
-      .select('lead_id, lead_data, contact_name')
+      .select('lead_id, lead_data, contact_name, status, conversation_stage, next_action')
       .eq('user_id', userId)
       .in('lead_id', leadIds)
     throwIfError(result.error, 'Não foi possível carregar os leads vinculados às conversas.')
-    return new Map(((result.data ?? []) as Array<{ lead_id: string; lead_data: unknown; contact_name: string | null }>).map((row) => (
+    return new Map(((result.data ?? []) as Array<{
+      lead_id: string
+      lead_data: unknown
+      contact_name: string | null
+      status: string | null
+      conversation_stage: string | null
+      next_action: string | null
+    }>).map((row) => (
       [row.lead_id, {
         ...(isRecord(row.lead_data) && typeof row.lead_data.name === 'string' ? { name: row.lead_data.name } : {}),
         ...(row.contact_name ? { contactName: row.contact_name } : {}),
+        context: {
+          ...(row.status ? { status: row.status } : {}),
+          ...(row.conversation_stage ? { conversationStage: row.conversation_stage } : {}),
+          ...(row.next_action ? { nextAction: row.next_action } : {}),
+        },
       }] as const
     )))
   }

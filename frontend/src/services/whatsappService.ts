@@ -162,6 +162,12 @@ export type WhatsAppConnection = {
   connectionState?: string
 }
 
+export type WhatsAppLinkedLeadContext = {
+  status?: string
+  conversationStage?: string
+  nextAction?: string
+}
+
 export type WhatsAppConversation = {
   id: string
   phoneNumberId: string
@@ -170,6 +176,7 @@ export type WhatsAppConversation = {
   linkedLeadId?: string
   linkedLeadContactName?: string
   linkedLeadName?: string
+  linkedLeadContext?: WhatsAppLinkedLeadContext
   automationHandoffNote?: string
   lastMessageAt?: string
   lastMessagePreview?: string
@@ -509,7 +516,12 @@ export async function linkWhatsAppConversationToLead(conversationId: string, lea
     throw new Error('Não foi possível conectar ao DigiBusca para vincular a conversa.')
   }
   const payload = (await response.json().catch(() => null)) as {
-    data?: { linkedLeadId: string; linkedLeadName: string; linkedLeadContactName?: string }
+    data?: {
+      linkedLeadId: string
+      linkedLeadName: string
+      linkedLeadContactName?: string
+      linkedLeadContext?: WhatsAppLinkedLeadContext
+    }
     error?: string
   } | null
   if (!response.ok || !payload?.data) {

@@ -31,6 +31,7 @@ import {
   type WhatsAppAgentQualification,
   type WhatsAppAgentModelChoice,
   type WhatsAppConversation,
+  type WhatsAppLinkedLeadContext,
   type WhatsAppMessage,
   type WhatsAppOpenBotAgentStatus,
   type WhatsAppAiProviderId,
@@ -186,7 +187,7 @@ function getMessageFallback(message: WhatsAppMessage) {
 
 type WhatsAppConversationLeadLinkProps = {
   conversation: WhatsAppConversation
-  onLinked: (conversationId: string, result: { linkedLeadId: string; linkedLeadName: string; linkedLeadContactName?: string }) => void
+  onLinked: (conversationId: string, result: { linkedLeadId: string; linkedLeadName: string; linkedLeadContactName?: string; linkedLeadContext?: WhatsAppLinkedLeadContext }) => void
   onOpenLead?: (leadId: string) => Promise<void>
 }
 
@@ -260,10 +261,26 @@ function WhatsAppConversationLeadLink({ conversation, onLinked, onOpenLead }: Wh
   return (
     <div className="whatsapp-lead-link">
       {conversation.linkedLeadId ? (
-        <div className="whatsapp-lead-link-current">
-          <span>Lead no CRM · <strong>{conversation.linkedLeadName ?? conversation.linkedLeadId}</strong></span>
-          {onOpenLead && <button className="text-button" type="button" onClick={() => void openLead()}><ArrowUpRight size={14} /> Abrir ficha</button>}
-        </div>
+        <>
+          <div className="whatsapp-lead-link-current">
+            <span>Lead no CRM · <strong>{conversation.linkedLeadName ?? conversation.linkedLeadId}</strong></span>
+            {onOpenLead && <button className="text-button" type="button" onClick={() => void openLead()}><ArrowUpRight size={14} /> Abrir ficha</button>}
+          </div>
+          <div className="whatsapp-lead-context" aria-label="Contexto do lead no CRM">
+            <div className="whatsapp-lead-context-item">
+              <span>Status</span>
+              <strong>{conversation.linkedLeadContext?.status ?? 'Não informado'}</strong>
+            </div>
+            <div className="whatsapp-lead-context-item">
+              <span>Etapa da conversa</span>
+              <strong>{conversation.linkedLeadContext?.conversationStage ?? 'Não definida'}</strong>
+            </div>
+            <div className="whatsapp-lead-context-item is-action">
+              <span>Próxima ação</span>
+              <strong>{conversation.linkedLeadContext?.nextAction ?? 'Nenhuma ação cadastrada'}</strong>
+            </div>
+          </div>
+        </>
       ) : (
         <button className="text-button" type="button" onClick={openLinkForm}><Link2 size={14} /> Vincular a um lead do CRM</button>
       )}
@@ -1044,13 +1061,14 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
     }
   }
 
-  function updateConversationLeadLink(conversationId: string, result: { linkedLeadId: string; linkedLeadName: string; linkedLeadContactName?: string }) {
+  function updateConversationLeadLink(conversationId: string, result: { linkedLeadId: string; linkedLeadName: string; linkedLeadContactName?: string; linkedLeadContext?: WhatsAppLinkedLeadContext }) {
     setConversations((current) => current.map((conversation) => conversation.id === conversationId
       ? {
           ...conversation,
           linkedLeadId: result.linkedLeadId,
           linkedLeadContactName: result.linkedLeadContactName,
           linkedLeadName: result.linkedLeadName,
+          linkedLeadContext: result.linkedLeadContext,
         }
       : conversation))
   }
