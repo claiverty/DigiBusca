@@ -40,6 +40,7 @@ import {
 } from '../services/whatsappService'
 import { getSavedLeads, type SavedLeadState } from '../services/leadsService'
 import { AppSelect, type AppSelectOption } from '../components/AppSelect'
+import { toWhatsappPhone } from '../lib/phone'
 import './WhatsAppPage.css'
 
 type PageTab = 'inbox' | 'settings'
@@ -199,6 +200,13 @@ function WhatsAppConversationLeadLink({ conversation, onLinked, onOpenLead }: Wh
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const suggestedLeads = useMemo(() => {
+    const conversationPhone = toWhatsappPhone(conversation.contactWaId)
+    if (!conversationPhone) return []
+    return savedLeads.filter((savedLead) => (
+      savedLead.lead?.phone && toWhatsappPhone(savedLead.lead.phone) === conversationPhone
+    ))
+  }, [conversation.contactWaId, savedLeads])
 
   async function loadSavedLeads() {
     setSavedLeadsState('loading')
@@ -215,6 +223,8 @@ function WhatsAppConversationLeadLink({ conversation, onLinked, onOpenLead }: Wh
   function openLinkForm() {
     setIsOpen(true)
     setError('')
+    setLeadId('')
+    setIdentityConfirmed(false)
     if (!savedLeadsLoaded && savedLeadsState !== 'loading') void loadSavedLeads()
   }
 
@@ -261,17 +271,52 @@ function WhatsAppConversationLeadLink({ conversation, onLinked, onOpenLead }: Wh
       {error && <p className="whatsapp-lead-link-error" role="alert">{error}</p>}
       {isOpen && !conversation.linkedLeadId && (
         <div className="whatsapp-lead-link-form">
+          {savedLeadsState === 'ready' && savedLeads.length > 0 && suggestedLeads.length > 0 && (
+            <div className="whatsapp-lead-link-suggestions" aria-label="Sugestões por número de telefone">
+              <div className="whatsapp-lead-link-suggestions-heading">
+                <strong>{suggestedLeads.length === 1 ? 'Número igual encontrado' : `${suggestedLeads.length} leads com número igual`}</strong>
+                <small>Confira a pessoa e a empresa. A sugestão não cria o vínculo.</small>
+              </div>
+              {suggestedLeads.slice(0, 3).map((savedLead) => (
+                <button
+                  className={`whatsapp-lead-link-suggestion${leadId === savedLead.leadId ? ' is-selected' : ''}`}
+                  key={savedLead.leadId}
+                  type="button"
+                  aria-pressed={leadId === savedLead.leadId}
+                  onClick={() => {
+                    setLeadId(savedLead.leadId)
+                    setIdentityConfirmed(false)
+                    setError('')
+                  }}
+                >
+                  <span>
+                    <strong>{savedLead.contactName || savedLead.lead?.name || 'Lead sem dados recentes'}</strong>
+                    <small>{savedLead.contactName ? `${savedLead.lead?.name ?? 'Empresa não identificada'} · ` : ''}{savedLead.lead?.phone ?? 'Telefone não informado'}</small>
+                  </span>
+                  <span>{leadId === savedLead.leadId ? 'Selecionado' : 'Selecionar'}</span>
+                </button>
+              ))}
+              {suggestedLeads.length > 3 && <small>Há mais correspondências; confira todas na lista de leads.</small>}
+            </div>
+          )}
+          {savedLeadsState === 'ready' && savedLeads.length > 0 && suggestedLeads.length === 0 && (
+            <small>Nenhum lead com número igual. Escolha o lead manualmente na lista.</small>
+          )}
           <label className="whatsapp-lead-link-field">
             <span>Lead salvo</span>
             <AppSelect
               value={leadId}
-              onValueChange={setLeadId}
+              onValueChange={(value) => {
+                setLeadId(value)
+                setIdentityConfirmed(false)
+                setError('')
+              }}
               ariaLabel="Lead do CRM para vincular à conversa"
               placeholder={savedLeadsState === 'loading' ? 'Carregando leads…' : 'Selecione um lead salvo'}
               disabled={savedLeadsState === 'loading' || savedLeads.length === 0}
               options={savedLeads.map((savedLead) => ({
                 value: savedLead.leadId,
-                label: `${savedLead.lead?.name ?? 'Lead sem dados recentes'} · ${savedLead.lead?.phone ?? savedLead.leadId}`,
+                label: `${savedLead.contactName ? `${savedLead.contactName} · ` : ''}${savedLead.lead?.name ?? 'Lead sem dados recentes'} · ${savedLead.lead?.phone ?? savedLead.leadId}`,
               }))}
             />
           </label>
@@ -281,7 +326,7 @@ function WhatsAppConversationLeadLink({ conversation, onLinked, onOpenLead }: Wh
             <input type="checkbox" checked={identityConfirmed} onChange={(event) => setIdentityConfirmed(event.target.checked)} />
             <span>Conferi que esta conversa corresponde ao lead selecionado.</span>
           </label>
-          <small>O DigiBusca não associa conversas automaticamente pelo número de telefone.</small>
+          <small>A correspondência considera o número após remover formatação e padronizar o código do Brasil. Confirme a identidade antes de salvar.</small>
           <div className="whatsapp-lead-link-actions">
             <button className="primary-button" type="button" onClick={() => void saveLink()} disabled={isSaving || !leadId || !identityConfirmed || savedLeadsState !== 'ready'}>
               {isSaving ? 'Vinculando…' : 'Confirmar vínculo'}
