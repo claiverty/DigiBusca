@@ -22,7 +22,7 @@ import { runLocalWhatsAppProspectingTick, startLocalWhatsAppProspectingScheduler
 import { runWhatsAppDailyProspectingCampaign } from '../application/runWhatsAppDailyProspectingCampaign.js'
 import { authorizeOpenClawOutbound, OpenClawBridgeError, persistOpenClawInbound, persistOpenClawOutbound } from '../application/openClawWhatsAppBridge.js'
 import { handleOpenClawMcpRequest } from '../integrations/openclawMcp.js'
-import { completeOpenClawOutreachJob, getOpenClawOutreachJob, OpenClawOutreachUnavailableError, startOpenClawOutreach } from '../application/openClawOutreachJobs.js'
+import { completeOpenClawOutreachJob, completeOpenClawOutreachJobByRunId, getOpenClawOutreachJob, OpenClawOutreachUnavailableError, startOpenClawOutreach } from '../application/openClawOutreachJobs.js'
 import {
   completeGoogleCalendarOAuth,
   createGoogleCalendarAuthorizationUrl,
@@ -385,18 +385,24 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     }
     try {
       if (requestUrl.pathname === '/api/openclaw/outreach-result') {
+        const requestId = typeof body.requestId === 'string' && isUuid(body.requestId) ? body.requestId : undefined
+        const runId = typeof body.runId === 'string' && body.runId.length <= 240 && !/[^\x21-\x7e]/.test(body.runId)
+          ? body.runId
+          : undefined
         if (
-          typeof body.requestId !== 'string' || !isUuid(body.requestId) || typeof body.success !== 'boolean' ||
+          (!requestId && !runId) || typeof body.success !== 'boolean' ||
           (body.answer !== undefined && (typeof body.answer !== 'string' || body.answer.length > 8_000))
         ) {
           sendJson(response, 400, { error: 'O resultado do rascunho tem campos inválidos.' })
           return
         }
-        const accepted = completeOpenClawOutreachJob(
-          body.requestId,
-          body.success,
-          typeof body.answer === 'string' ? body.answer : undefined,
-        )
+        const answer = typeof body.answer === 'string' ? body.answer : undefined
+        const acceptedByRequestId = requestId
+          ? completeOpenClawOutreachJob(requestId, body.success, answer)
+          : false
+        const accepted = acceptedByRequestId || (runId
+          ? completeOpenClawOutreachJobByRunId(runId, body.success, answer)
+          : false)
         if (!accepted) {
           sendJson(response, 404, { error: 'O pedido de rascunho não está mais disponível.' })
           return

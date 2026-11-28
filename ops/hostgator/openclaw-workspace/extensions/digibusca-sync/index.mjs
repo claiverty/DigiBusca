@@ -100,9 +100,31 @@ function blocked() {
   return { handled: true }
 }
 
-function outreachRequestId(sessionKey) {
+function outreachRequestIdFromSessionKey(sessionKey) {
   if (typeof sessionKey !== 'string') return undefined
   return /(?:^|:)digibusca-outreach:([0-9a-f-]{36})$/i.exec(sessionKey)?.[1]
+}
+
+function outreachRequestIdFromMessages(messages) {
+  if (!Array.isArray(messages)) return undefined
+  for (const message of messages) {
+    const content = typeof message?.content === 'string'
+      ? message.content
+      : Array.isArray(message?.content)
+        ? message.content.filter((part) => part && typeof part.text === 'string').map((part) => part.text).join('\n')
+        : ''
+    const match = /digibusca-request-id=([0-9a-f-]{36})/i.exec(content)
+    if (match) return match[1]
+  }
+  return undefined
+}
+
+function outreachRequestId(event, context) {
+  return outreachRequestIdFromSessionKey(context?.sessionKey)
+    || outreachRequestIdFromSessionKey(event?.sessionKey)
+    || outreachRequestIdFromSessionKey(context?.logicalSessionKey)
+    || outreachRequestIdFromSessionKey(event?.logicalSessionKey)
+    || outreachRequestIdFromMessages(event?.messages)
 }
 
 function assistantText(messages) {
@@ -159,16 +181,22 @@ export default definePluginEntry({
   description: 'Aplica regras do DigiBusca a mensagens e rascunhos gerados no OpenClaw.',
   register(api) {
     api.on('before_tool_call', (_event, context) => {
-      if (!outreachRequestId(context?.sessionKey)) return
+      if (!outreachRequestId(undefined, context)) return
       return { block: true, blockReason: 'A geração de rascunho do DigiBusca não permite ferramentas ou ações externas.' }
     })
 
     api.on('agent_end', async (event, context) => {
-      const requestId = outreachRequestId(context?.sessionKey)
-      if (!requestId) return
+      const requestId = outreachRequestId(event, context)
+      const runId = typeof event?.runId === 'string' && event.runId
+        ? event.runId
+        : typeof context?.runId === 'string' && context.runId
+          ? context.runId
+          : undefined
+      if (!requestId && !runId) return
       try {
         await postBridge('/api/openclaw/outreach-result', {
-          requestId,
+          ...(requestId ? { requestId } : {}),
+          ...(runId ? { runId } : {}),
           success: event?.success === true,
           answer: assistantText(event?.messages),
         }, { attempts: 3, timeoutMs: 5_000 })
