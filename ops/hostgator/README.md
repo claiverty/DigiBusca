@@ -7,7 +7,7 @@
 - OpenBot `digibot-ops` v0.73.0 está online, autenticado em `claiverty14@gmail.com`, com o agente DigiBot Ops e acesso ao MCP Dokploy. A listagem somente leitura confirmou o projeto DigiBusca sem consultar variáveis ou segredos.
 - Foi criada uma chave Dokploy Member com validade de 90 dias. Ela está fora do Git em `/etc/digibusca/hostgator/dokploy-mcp.env`, `root:root`, modo `0600`; uma consulta de API somente leitura confirmou acesso ao projeto DigiBusca. Não copie a chave para o OpenBot nem para logs.
 - O MCP standalone `dokploy-mcp` está ativo sem portas publicadas, em `172.30.0.3` na bridge `openbot` e `10.0.3.10` na overlay interna `digibusca-dokploy-mcp-control`. O OpenBot Ops (`172.30.0.2`) é a única origem autorizada; 51 tools expostos e listagem de projetos somente leitura validados.
-- A integração WhatsApp do OpenBot foi aposentada; o container dedicado está desativado e não recebe mensagens. O código da bridge e seus overrides foram removidos do repositório. O volume antigo segue preservado na VPS para recuperação, mas não entra mais no backup diário. O OpenBot Ops continua ativo apenas para administrar o Dokploy.
+- A integração WhatsApp do OpenBot foi aposentada; o container dedicado está desativado e não recebe mensagens. O código da bridge e seus overrides foram removidos do repositório. O volume antigo segue preservado na VPS para recuperação. A nova versão do script de backup deixa de copiá-lo, mas o script já instalado na VPS ainda precisa ser atualizado; até lá, o backup pode continuar incluindo esse volume. O OpenBot Ops continua ativo apenas para administrar o Dokploy.
 - Backend, frontend e Worker foram publicados pelo CI; a alteração funcional da liquidação atômica está no commit `f134579`. Build, segurança, 73 testes unitários e 42 testes E2E passaram. Os endpoints públicos de saúde do backend e do Worker retornam HTTP 200. `WHATSAPP_OPENCLAW_RUNTIME_ENABLED=true` e `WHATSAPP_EVOLUTION_INTEGRATION_ENABLED=false`. O webhook antigo da Evolution retorna HTTP 410.
 - O túnel Cloudflare `ec5fc235-6aec-4f85-967c-16daca7b2507` está conectado em São Paulo e `whatsapp-api.digiuptech.com.br` já aponta para a VPS. O endpoint público `/api/health` retornou HTTP 200. O serviço antigo de túnel do Mac foi desativado; a definição local foi mantida para reversão.
 - O timer diário de backup está ativo para 03:00 (`America/Sao_Paulo`), com retenção de 14 dias. A cópia de 23/11 às 22:15 BRT inclui o snapshot OpenClaw verificado pelo CLI oficial e quatro arquivos `.age`; todos passaram por checksum e conferência do cabeçalho criptografado. A chave privada de recuperação permanece fora da VPS.
@@ -30,13 +30,13 @@
 - `compose.yaml`: backend, Evolution (perfil legado desligado), Postgres Evolution mantido para backup e Cloudflared; volumes persistentes e rede privada.
 - O CI publica imagens privadas do backend e da Evolution no GitHub Container Registry usando o SHA do commit e guarda cópias compactadas como artefatos privados por 1 dia. Depois do CI verde, o job `Atualizar backend na VPS` transfere o artefato, valida o SHA-256 e a revisão da imagem e recria somente o backend; se o healthcheck falhar, restaura a referência anterior. A Evolution continua sendo atualizada separadamente após revisão.
 - `deploy-backend-from-ci.sh`: comando forçado da chave SSH de deploy; aceita apenas imagem do backend com tag SHA e artefato com checksum válido, atualiza `compose.env` e executa rollback automático se o healthcheck falhar.
-- `openbot-ops.network.compose.yaml` e `pin-openbot-network.sh`: mantêm o endereço estável do OpenBot Ops e removem o seletor de rede legado da instância WhatsApp aposentada.
+- `openbot-ops.network.compose.yaml` e `pin-openbot-network.sh`: mantêm o endereço estável do OpenBot Ops e removem os seletores Compose da instância WhatsApp aposentada. Essa limpeza do gerenciador ainda precisa ser executada na VPS.
 - `dokploy-mcp.compose.yaml`: Compose dedicado ao MCP standalone, sem porta publicada.
 - `dokploy-mcp.Dockerfile`: imagem com `@dokploy/mcp@0.30.7` fixado.
 - `dokploy-mcp-firewall.sh` e `.service`: política estreita e reaplicável após reinícios do Docker.
 - `dokploy-mcp-access.md`: topologia, ativação, verificações e reversão.
 - `dokploy-mcp-key-rotation.md`: processo dos avisos e troca de chave.
-- `backup-evolution.sh`, timer e instalador: exportam o PostgreSQL, arquivam as sessões da Evolution e os dados do OpenBot Ops e, quando instalado, criam o backup consistente do OpenClaw pelo CLI oficial. O volume aposentado do OpenBot WhatsApp não é incluído. Os arquivos são criptografados com `age`, validados e mantidos por 14 dias. O timer executa diariamente às 03:00 (horário de São Paulo).
+- `backup-evolution.sh`, timer e instalador: exportam o PostgreSQL, arquivam as sessões da Evolution e os dados do OpenBot Ops e, quando instalado, criam o backup consistente do OpenClaw pelo CLI oficial. A versão no repositório não inclui o volume aposentado do OpenBot WhatsApp; instale-a na VPS para aplicar a redução. Os arquivos são criptografados com `age`, validados e mantidos por 14 dias. O timer executa diariamente às 03:00 (horário de São Paulo).
 - `backend.env.example`, `evolution-api.env.example`, `evolution-db.env.example`, `dokploy-mcp.env.example` e `compose.env.example`: modelos sem credenciais.
 - `openclaw.compose.yaml`: Gateway principal do Cristhian, sem porta pública e conectado ao backend pela rede privada. Ele constrói a imagem local com Whisper.cpp, ffmpeg e o modelo `base` multilíngue; o Compose usa imagem local com tag versionada e o upstream fica fixado por digest em `OPENCLAW_BASE_IMAGE`.
 - `openclaw.env.example`, `openclaw-workspace/{AGENTS,SOUL,IDENTITY,USER}.md` e `openclaw-migration.md`: modelo sem credenciais, fluxo comercial, voz PT-BR do Cristhian, identidade e regras para não misturar dados de contatos.
@@ -71,6 +71,6 @@
 
 ## Verificações seguintes
 
-1. Enviar uma mensagem curta de um segundo telefone para o WhatsApp vinculado ao OpenClaw e conferir que o Cristhian responde e que a conversa aparece no DigiBusca. As tentativas anteriores foram antes da correção do hook.
-2. Fazer prospecção somente dentro da janela de dias úteis das 9h às 14h, com leads elegíveis e itens autorizados na fila.
-3. Preservar os volumes antigos da Evolution e do OpenBot WhatsApp na VPS enquanto a conexão OpenClaw estiver em observação. O OpenBot WhatsApp já não faz parte do backup diário.
+1. Aplicar a migration `028_remove_legacy_ai_providers.sql` no Supabase de produção.
+2. Sincronizar a extensão e a configuração do OpenClaw na VPS, recarregar o plugin e validar um rascunho no CRM sem enviar mensagem.
+3. Atualizar o script de backup e o gerenciador OpenBot Ops na VPS. A conversa de teste já confirmou a resposta do Cristhian; a sincronização no CRM ainda precisa ser conferida. Manter a prospecção pausada e o volume WhatsApp antigo preservado durante essa etapa.
