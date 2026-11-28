@@ -16,7 +16,7 @@
   sessões isoladas `digibusca-outreach:` com `deliver: false`; o prefixo padrão
   `hook:` permanece autorizado. O endpoint de saúde retornou HTTP 200.
 - As variáveis e flags diretas de Gemini/OpenBot foram removidas do ambiente do
-  backend e o container foi recriado com a imagem `e98be57`, permanecendo
+  backend e o container foi recriado pela publicação do CI, permanecendo
   saudável. A configuração do modelo que o OpenClaw usa internamente foi
   preservada.
 - A API da Evolution está parada, com reinício automático desligado. Seu
