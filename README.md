@@ -7,7 +7,7 @@ O DigiBusca é uma plataforma de prospecção digital para freelancers e agênci
 1. O usuário pesquisa empresas por localização e segmento.
 2. A aplicação organiza os dados públicos e identifica oportunidades de presença digital.
 3. Leads podem ser salvos, classificados por status e acompanhados com observações, contatos e próximos passos.
-4. Na aba de prospecção do WhatsApp, o DigiBot pergunta a cidade do dia e pesquisa no Google Places. A busca salva candidatos cujo perfil não informa um site, mas não os enfileira nem envia mensagens. O titular seleciona os leads, revisa o texto e registra uma evidência de identidade antes de liberar cada contato. O despacho aprovado usa exclusivamente o WhatsApp Web do OpenClaw e sincroniza o resultado com o CRM.
+4. Na aba de prospecção do WhatsApp, o DigiBot pergunta a cidade do dia e pesquisa no Google Places. A busca salva candidatos cujo perfil não informa um site, mas não os enfileira nem envia mensagens. O titular seleciona os leads, revisa o texto e registra uma evidência de identidade antes de liberar cada contato. O despacho aprovado usa exclusivamente o WhatsApp Web do OpenClaw e sincroniza o resultado com o CRM. Respostas recebidas em conversas vinculadas atualizam o status do lead; se ele estava marcado para aguardar resposta, o lembrete é removido e a próxima ação passa a ser revisar a resposta.
 5. Vendas podem ser registradas, editadas e acompanhadas em um resumo financeiro.
 
 ## Arquitetura

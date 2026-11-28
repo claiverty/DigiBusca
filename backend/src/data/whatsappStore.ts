@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createUserSupabaseClient, createWhatsAppWebhookSupabaseClient } from '../config/supabase.js'
 import type { WhatsAppPageOptions } from '../contracts/whatsapp.js'
+import { awaitingReplyNextAction, reviewReplyNextAction } from '../contracts/lead.js'
 import type { WhatsAppWebhookEvents } from '../application/whatsappWebhook.js'
 import type { WhatsAppAutomationProfile, WhatsAppAutomationProfileInput, WhatsAppAutomationStage } from '../contracts/whatsappAutomation.js'
 import type { WhatsAppAgentQualification } from '../integrations/whatsappDigiBuscaAgent.js'
@@ -1290,12 +1291,34 @@ export class WhatsAppStore {
         return linkedLeadId ? [linkedLeadId] : []
       }))]
       if (respondedLeadIds.length > 0) {
+        const activeLeadResult = await admin.from('saved_leads')
+          .select('lead_id, next_action')
+          .eq('user_id', connection.user_id)
+          .in('lead_id', respondedLeadIds)
+          .in('status', ['Novo', 'Contatado', 'Respondeu', 'Proposta'])
+        throwIfError(activeLeadResult.error, 'Não foi possível localizar os leads que responderam no WhatsApp.')
+        const activeLeads = (activeLeadResult.data ?? []) as Array<{ lead_id: string; next_action: string | null }>
+        const awaitingReplyLeadIds = activeLeads
+          .filter((lead) => lead.next_action === awaitingReplyNextAction)
+          .map((lead) => lead.lead_id)
+        const updatedAt = new Date().toISOString()
+
         const leadStatusResult = await admin.from('saved_leads')
-          .update({ status: 'Respondeu', updated_at: new Date().toISOString() })
+          .update({ status: 'Respondeu', updated_at: updatedAt })
           .eq('user_id', connection.user_id)
           .in('lead_id', respondedLeadIds)
           .eq('status', 'Contatado')
         throwIfError(leadStatusResult.error, 'Não foi possível avançar os leads que responderam no funil.')
+
+        if (awaitingReplyLeadIds.length > 0) {
+          const waitingLeadUpdate = await admin.from('saved_leads')
+            .update({ next_follow_up: null, next_action: reviewReplyNextAction, updated_at: updatedAt })
+            .eq('user_id', connection.user_id)
+            .in('lead_id', awaitingReplyLeadIds)
+            .in('status', ['Novo', 'Contatado', 'Respondeu', 'Proposta'])
+            .eq('next_action', awaitingReplyNextAction)
+          throwIfError(waitingLeadUpdate.error, 'Não foi possível encerrar o estado de espera após a resposta recebida.')
+        }
       }
 
       const statusRows = statuses.flatMap((event) => {

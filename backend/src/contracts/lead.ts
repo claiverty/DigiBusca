@@ -2,6 +2,8 @@ export const opportunityTypes = ['Sem site', 'Site identificado', 'Perfil incomp
 export type OpportunityType = (typeof opportunityTypes)[number]
 export type LeadStatus = 'Novo' | 'Contatado' | 'Respondeu' | 'Proposta' | 'Ganhou' | 'Perdeu'
 export const leadStatuses: LeadStatus[] = ['Novo', 'Contatado', 'Respondeu', 'Proposta', 'Ganhou', 'Perdeu']
+export const awaitingReplyNextAction = 'Aguardar resposta espontânea.'
+export const reviewReplyNextAction = 'Revisar resposta recebida.'
 export type Lead = {
   id: string
   name: string

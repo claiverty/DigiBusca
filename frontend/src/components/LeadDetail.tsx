@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, Bookmark, CheckCircle2, ExternalLink, History
 import { useEffect, useState, type FormEvent } from 'react'
 import { localDateKey } from '../lib/dates'
 import { conversationStages } from '../../../backend/src/contracts/aiOutreach'
+import { awaitingReplyNextAction } from '../../../backend/src/contracts/lead'
 import { createApproachMessage } from '../lib/approachMessage'
 import { hasContactPhone } from '../lib/phone'
 import { createLeadInteraction, getLeadInteractions, getSiteHealth, type SiteHealthResult } from '../services/leadsService'
@@ -230,7 +231,7 @@ export function LeadDetail({
 
   function markAwaitingReply() {
     setNextFollowUp('')
-    setNextAction('Aguardar resposta espontânea.')
+    setNextAction(awaitingReplyNextAction)
   }
 
   function handleConsentStatusChange(nextStatus: NonNullable<Lead['whatsappConsentStatus']>) {

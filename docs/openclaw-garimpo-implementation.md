@@ -29,8 +29,11 @@ um teste controlado de ponta a ponta.
   conversa fica vinculada ao lead e a etapa passa a `Contatado`.
 - A chave única em `lead_interactions.whatsapp_message_id` impede duplicar a
   interação CRM ao receber o mesmo evento novamente.
-- Uma resposta recebida avança a etapa para `Respondeu`; não deduz etapa ou
-  interesse a partir de mensagem que o lead não enviou.
+- Uma resposta recebida na conversa vinculada muda o status `Contatado` para
+  `Respondeu`; não deduz etapa ou interesse a partir de mensagem que o lead não
+  enviou. Se a próxima ação estava marcada como `Aguardar resposta espontânea.`,
+  o lembrete é removido e a ação vira `Revisar resposta recebida.`. Outros
+  próximos passos registrados pela equipe são preservados.
 - `schedule_lead_follow_up` cria um lembrete único por lead usando a coluna
   existente `saved_leads.next_follow_up`. Repetir a mesma data e ação é um
   no-op. É um lembrete para a equipe, sem envio automático de mensagem.
