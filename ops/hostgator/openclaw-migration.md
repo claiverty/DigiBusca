@@ -1,6 +1,6 @@
 # Migração OpenBot → OpenClaw na VPS
 
-## Estado em 23/11/2026
+## Estado em 28/11/2026
 
 - OpenClaw `2026.11.6` e backend DigiBusca estão saudáveis na VPS; o backend
   publicado e o Worker informam a mesma revisão ativa.
@@ -15,9 +15,9 @@
   endpoint retorna HTTP 410. O PostgreSQL legado da Evolution permanece ligado
   somente porque o backup diário o usa para criar o dump criptografado; volumes
   antigos foram preservados.
-- CI validou 65 testes unitários e 42 testes E2E desktop/mobile. As tentativas
-  anteriores falharam antes da correção do hook. Ainda é preciso confirmar uma
-  resposta real depois dela, usando uma conversa de WhatsApp de um segundo número.
+- Uma conversa iniciada por um segundo telefone confirmou que o hook corrigido
+  recebe a mensagem e o Cristhian responde pelo WhatsApp. Ainda falta conferir
+  que essa conversa e as respostas aparecem no histórico do DigiBusca.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
@@ -39,9 +39,10 @@
 - `openclaw.env.example` e `openclaw-backend.env.example`: modelos separados
   para credenciais do Gateway e do backend.
 - `openclaw-workspace/AGENTS.md`: perfil inicial do Cristhian em PT-BR.
-- `backup-evolution.sh`: mantém os backups existentes, cria e verifica o
-  snapshot oficial do OpenClaw, transmite-o diretamente para criptografia com
-  `age` e conserva 14 dias.
+- `backup-evolution.sh`: cria o dump do Postgres legado, arquiva o OpenBot Ops,
+  cria e verifica o snapshot oficial do OpenClaw, transmite os dados diretamente
+  para criptografia com `age` e conserva 14 dias. Não inclui a instância antiga
+  do OpenBot WhatsApp.
 
 ## O que a troca resolve — e o que precisa ser integrado
 
@@ -79,9 +80,7 @@ limites nem iniciar uma campanha em massa.
 
 ## Verificação pendente
 
-1. Enviar uma mensagem de teste de um segundo telefone ao WhatsApp pareado e
-   confirmar a resposta do Cristhian e a sincronização de entrada/saída no
-   histórico DigiBusca. As tentativas anteriores foram antes da correção.
+1. Conferir a sincronização da conversa de teste com o histórico do DigiBusca.
 2. Em uma prospecção futura, dentro da janela configurada e com leads elegíveis,
    conferir um envio autorizado. Esta implantação não enviou mensagem comercial.
 3. Manter a API Evolution parada e os volumes antigos preservados para rollback.

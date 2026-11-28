@@ -1,6 +1,6 @@
 import type { WhatsAppWebhookEvents } from './whatsappWebhook.js'
 import { WhatsAppStore } from '../data/whatsappStore.js'
-import { persistWhatsAppStopRequests } from './processWhatsAppAutomation.js'
+import { persistWhatsAppStopRequests } from './persistWhatsAppStopRequests.js'
 
 type JsonRecord = Record<string, unknown>
 

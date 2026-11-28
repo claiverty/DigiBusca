@@ -19,7 +19,7 @@ O DigiBusca não é um construtor de sites, uma plataforma de anúncios ou uma f
 - Backend: Node.js e TypeScript.
 - Persistência: PostgreSQL pelo Supabase, com migrations versionadas.
 - Contas: Supabase Auth, com isolamento dos dados por usuário.
-- Integrações: Google Places e Gemini.
+- Integrações: Google Places e OpenClaw.
 
 ## Funcionalidades
 

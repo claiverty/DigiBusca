@@ -6,7 +6,7 @@
 
 O agente local `DigiBot Ops` e o agente remoto têm rotinas diárias ativas às 09:00 (`America/Sao_Paulo`). A rotina remota avisa 14, 7, 3 e 1 dia antes do vencimento e no próprio dia. Ela usa somente a data e o intervalo; nunca lê nem armazena a API key. Se o OpenBot for fechado no horário, executa uma vez quando voltar.
 
-A instância remota `digibot-ops` está online, tem acesso restrito ao MCP do Dokploy e possui a rotina ativa. A instância `digibot-whatsapp` não recebe a chave nem o endpoint MCP.
+A instância remota `digibot-ops` está online, tem acesso restrito ao MCP do Dokploy e possui a rotina ativa. A instância antiga `digibot-whatsapp` foi aposentada e nunca recebeu a chave nem o endpoint MCP.
 
 ## Processo de troca
 

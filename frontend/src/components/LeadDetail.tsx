@@ -297,6 +297,10 @@ export function LeadDetail({
   }
 
   const whatsappMessageIds = new Set(whatsappTimeline.map((message) => message.providerMessageId))
+  const latestWhatsAppMessage = whatsappTimeline[0]
+  const latestInboundReply = latestWhatsAppMessage?.direction === 'inbound' && !latestWhatsAppMessage.isPlaceholder
+    ? latestWhatsAppMessage.body?.trim().slice(0, 2_000) || undefined
+    : undefined
   const timelineEntries = [
     ...interactions
       .filter((interaction) => !interaction.whatsappMessageId || !whatsappMessageIds.has(interaction.whatsappMessageId))
@@ -343,7 +347,7 @@ export function LeadDetail({
           <div className="panel">
             <div className="approach-heading">
               <span className="eyebrow">Abordagem sugerida</span>
-              <AiOutreachAssistant lead={lead} currentStage={conversationStage} onUseMessage={(text, stage) => { setMessage(text); setConversationStage(stage) }} />
+              <AiOutreachAssistant lead={lead} currentStage={conversationStage} latestInboundReply={latestInboundReply} onUseMessage={(text, stage) => { setMessage(text); setConversationStage(stage) }} />
             </div>
             <textarea
               value={message}

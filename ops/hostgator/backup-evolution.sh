@@ -7,7 +7,6 @@ readonly staging_root=/var/backups/digibusca/.evolution-staging
 readonly recipient_file=/etc/digibusca/hostgator/evolution-backup.age-recipient
 readonly volume_name=digibusca-hostgator-evolution-instances
 readonly openclaw_state_volume=digibusca-hostgator-openclaw-state
-readonly openbot_whatsapp_container_name=openbot-digibot-whatsapp
 readonly openbot_ops_container_name=openbot-digibot-ops
 readonly retention_days=14
 readonly compose_project=digibusca-hostgator
@@ -130,8 +129,6 @@ find_openbot_data_mount() {
   printf '%s\n' "$mount"
 }
 
-openbot_whatsapp_mount=$(find_openbot_data_mount "$openbot_whatsapp_container_name" /srv/openbot/digibot-whatsapp/data) || exit 1
-readonly openbot_whatsapp_mount
 openbot_ops_mount=$(find_openbot_data_mount "$openbot_ops_container_name" /srv/openbot/digibot-ops/data) || exit 1
 readonly openbot_ops_mount
 openclaw_container=$(find_optional_service_container openclaw-gateway) || exit 1
@@ -175,20 +172,7 @@ trap cleanup_after_archive EXIT
 # Freeze the services that can mutate files while the encrypted archive reads
 # their volumes. They resume automatically, including when a later backup step fails.
 pause_for_consistent_archive "$evolution_api_container"
-pause_for_consistent_archive "$openbot_whatsapp_container_name"
 pause_for_consistent_archive "$openbot_ops_container_name"
-
-openbot_container_names=()
-if [ -n "$openbot_ops_mount" ]; then
-  openbot_container_names+=("$openbot_ops_container_name")
-fi
-if [ -n "$openbot_whatsapp_mount" ]; then
-  openbot_container_names+=("$openbot_whatsapp_container_name")
-fi
-openbot_container_list=none
-if [ "${#openbot_container_names[@]}" -gt 0 ]; then
-  openbot_container_list=$(IFS=,; printf '%s' "${openbot_container_names[*]}")
-fi
 
 docker exec "$database_container" sh -ec \
   'PGPASSWORD="${POSTGRES_PASSWORD:?}" pg_dump --no-password --format=custom --username="${POSTGRES_USER:?}" --dbname="${POSTGRES_DB:?}"' \
@@ -238,15 +222,12 @@ recovery_archive_args=(--numeric-owner --xattrs --acls -czf -)
 if [ -n "$openbot_ops_mount" ]; then
   recovery_archive_args+=(-C "$openbot_ops_mount" --transform='s,^,openbot-ops-data/,' .)
 fi
-if [ -n "$openbot_whatsapp_mount" ]; then
-  recovery_archive_args+=(-C "$openbot_whatsapp_mount" --transform='s,^,openbot-whatsapp-data/,' .)
-fi
 recovery_archive_args+=(-C / --transform='s,^,host-recovery/,' "${config_paths[@]}")
 tar "${recovery_archive_args[@]}" \
-  | age -R "$recipient_file" -o "$temporary_dir/openbot-and-service-config.tar.gz.age" -
-if [ ! -s "$temporary_dir/openbot-and-service-config.tar.gz.age" ] || \
-  [ "$(head -n 1 "$temporary_dir/openbot-and-service-config.tar.gz.age")" != 'age-encryption.org/v1' ]; then
-  echo "The encrypted OpenBot and service configuration archive failed its format check." >&2
+  | age -R "$recipient_file" -o "$temporary_dir/openbot-ops-and-service-config.tar.gz.age" -
+if [ ! -s "$temporary_dir/openbot-ops-and-service-config.tar.gz.age" ] || \
+  [ "$(head -n 1 "$temporary_dir/openbot-ops-and-service-config.tar.gz.age")" != 'age-encryption.org/v1' ]; then
+  echo "The encrypted OpenBot Ops and service configuration archive failed its format check." >&2
   exit 1
 fi
 
@@ -254,16 +235,14 @@ cat > "$temporary_dir/manifest.txt" <<EOF
 created_at_utc=$timestamp
 database_container=$database_container
 instances_volume=$volume_name
-openbot_containers=$openbot_container_list
 openbot_ops_data_mount=${openbot_ops_mount:-not_running}
-openbot_whatsapp_data_mount=${openbot_whatsapp_mount:-not_running}
 openclaw_container=${openclaw_container:-not_running}
 openclaw_state_volume=$openclaw_state_volume
-recovery_config=backend,evolution,cloudflare_tunnel,dokploy_mcp,openbot_if_present,openclaw_if_present,ops
+recovery_config=backend,evolution,cloudflare_tunnel,dokploy_mcp,openbot_ops_if_present,openclaw_if_present,ops
 EOF
 (
   cd "$temporary_dir"
-  checksum_files=(evolution-postgres.dump.age evolution-instances.tar.gz.age openbot-and-service-config.tar.gz.age)
+  checksum_files=(evolution-postgres.dump.age evolution-instances.tar.gz.age openbot-ops-and-service-config.tar.gz.age)
   if [ -f openclaw-state.tar.gz.age ]; then
     checksum_files+=(openclaw-state.tar.gz.age)
   fi
@@ -280,4 +259,4 @@ trap - EXIT
 find "$backup_root" -mindepth 1 -maxdepth 1 -type d -name '20*' -mtime "+$retention_days" \
   -exec rm -rf -- {} +
 
-echo "DigiBusca WhatsApp and agent backup completed: $completed_dir"
+echo "DigiBusca WhatsApp, OpenBot Ops and OpenClaw backup completed: $completed_dir"

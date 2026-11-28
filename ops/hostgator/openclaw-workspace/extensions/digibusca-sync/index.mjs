@@ -100,6 +100,29 @@ function blocked() {
   return { handled: true }
 }
 
+function outreachRequestId(sessionKey) {
+  if (typeof sessionKey !== 'string') return undefined
+  return /(?:^|:)digibusca-outreach:([0-9a-f-]{36})$/i.exec(sessionKey)?.[1]
+}
+
+function assistantText(messages) {
+  if (!Array.isArray(messages)) return undefined
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (!message || (message.role !== 'assistant' && message.type !== 'assistant')) continue
+    if (typeof message.content === 'string' && message.content.trim()) return message.content.trim().slice(0, 8_000)
+    if (Array.isArray(message.content)) {
+      const text = message.content
+        .filter((part) => part && part.type === 'text' && typeof part.text === 'string')
+        .map((part) => part.text)
+        .join('\n')
+        .trim()
+      if (text) return text.slice(0, 8_000)
+    }
+  }
+  return undefined
+}
+
 function replyCooldownMs(content) {
   const normalized = content
     .normalize('NFD')
@@ -133,8 +156,28 @@ function wait(ms) {
 export default definePluginEntry({
   id: pluginId,
   name: 'DigiBusca Sync',
-  description: 'Aplica regras de atendimento e autorização de envio do DigiBusca.',
+  description: 'Aplica regras do DigiBusca a mensagens e rascunhos gerados no OpenClaw.',
   register(api) {
+    api.on('before_tool_call', (_event, context) => {
+      if (!outreachRequestId(context?.sessionKey)) return
+      return { block: true, blockReason: 'A geração de rascunho do DigiBusca não permite ferramentas ou ações externas.' }
+    })
+
+    api.on('agent_end', async (event, context) => {
+      const requestId = outreachRequestId(context?.sessionKey)
+      if (!requestId) return
+      try {
+        await postBridge('/api/openclaw/outreach-result', {
+          requestId,
+          success: event?.success === true,
+          answer: assistantText(event?.messages),
+        }, { attempts: 3, timeoutMs: 5_000 })
+      } catch (error) {
+        const code = error instanceof Error ? error.message : 'unknown_error'
+        console.warn(`[${pluginId}] CRM outreach result not synchronized (${code})`)
+      }
+    }, { timeoutMs: 12_000 })
+
     api.on('before_dispatch', async (event, context) => {
       if (!channelIsWhatsApp(event, context)) return
       const config = bridgeConfig()

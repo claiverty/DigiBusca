@@ -1,10 +1,10 @@
 # Acesso do OpenBot ao Dokploy MCP
 
-**Estado em 18/11/2026:** MCP standalone ativo e validado. A chave Dokploy Member de 90 dias fica em `/etc/digibusca/hostgator/dokploy-mcp.env` (`root:root`, modo `0600`). O MCP não publica portas; firewall autoriza somente a instância OpenBot Ops. A listagem de projetos somente leitura confirmou DigiBusca sem consultar variáveis ou segredos. A instância WhatsApp fica isolada e não recebe o MCP.
+**Estado em 18/11/2026:** MCP standalone ativo e validado. A chave Dokploy Member de 90 dias fica em `/etc/digibusca/hostgator/dokploy-mcp.env` (`root:root`, modo `0600`). O MCP não publica portas; firewall autoriza somente a instância OpenBot Ops. A listagem de projetos somente leitura confirmou DigiBusca sem consultar variáveis ou segredos. A instância antiga do WhatsApp foi aposentada e não possui acesso ao MCP.
 
 ## Topologia implantada
 
-- O OpenBot Ops permanece apenas na bridge `openbot` (`172.30.0.0/16`, ICC desativado), com o firewall oficial ativo. Ele não recebe uma interface overlay adicional. A instância `digibot-whatsapp` também permanece somente na bridge `openbot` e não pode acessar o MCP.
+- O OpenBot Ops permanece apenas na bridge `openbot` (`172.30.0.0/16`, ICC desativado), com o firewall oficial ativo. Ele não recebe uma interface overlay adicional. A instância antiga `digibot-whatsapp` está aposentada e não pode acessar o MCP.
 - O MCP roda como contêiner Compose standalone, sem publicação de portas, com IP fixo `172.30.0.3` na bridge `openbot` e `10.0.3.10` na overlay interna `digibusca-dokploy-mcp-control`.
 - A overlay interna conecta o MCP ao serviço `dokploy` na porta TCP 3000. Nenhum outro serviço DigiBusca, WhatsApp, Cloudflared ou Traefik entra nessa rede.
 - Um chain de firewall próprio `DIGIBUSCA-MCP`, chamado pelo `DOCKER-USER`, libera somente `172.30.0.2` (OpenBot Ops) → `172.30.0.3:3000` e o retorno estabelecido. O IP do MCP não inicia conexões pela bridge. Pela rede de controle, pode iniciar conexões somente para a sub-rede `10.0.3.0/24` na porta 3000; respostas estabelecidas são permitidas e conexões novas para o MCP são bloqueadas.

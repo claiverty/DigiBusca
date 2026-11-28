@@ -143,6 +143,7 @@
     path: "/hooks",
     token: "${OPENCLAW_GATEWAY_HOOK_TOKEN}",
     allowedAgentIds: ["main"],
-    allowRequestSessionKey: false,
+    allowRequestSessionKey: true,
+    allowedSessionKeyPrefixes: ["digibusca-outreach:"],
   },
 }

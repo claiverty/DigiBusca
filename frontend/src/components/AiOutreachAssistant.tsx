@@ -2,14 +2,11 @@ import { Check, Copy, RefreshCw, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AppSelect } from './AppSelect'
 import {
-  generateAiOutreach,
-  generateOpenBotOutreach,
-  getCachedAiOutreach,
-  getOpenBotAgents,
+  generateOpenClawOutreach,
+  getCachedOpenClawOutreach,
   type GenerateOutreachInput,
   type GeneratedOutreach,
   type LeadAnalysis,
-  type OpenBotAgent,
   type OutreachTone,
 } from '../services/leadsService'
 import { conversationStages, greetingOptions, type ConversationStage, type OutreachGreeting } from '../../../backend/src/contracts/aiOutreach'
@@ -20,11 +17,11 @@ import './AiOutreachAssistant.css'
 type AiOutreachAssistantProps = {
   lead: Lead
   currentStage?: string
+  latestInboundReply?: string
   onUseMessage: (message: string, stage: ConversationStage) => void
 }
 
 const tones: OutreachTone[] = ['Profissional', 'Direto', 'Informal']
-type OutreachGenerator = 'gemini' | 'openbot'
 type CopyField = 'salesArgument' | 'whatsappMessage' | 'followUpMessage'
 
 const analysisLabels: Record<LeadAnalysis['leadType'], string> = {
@@ -43,10 +40,9 @@ function createGenerationInput(lead: Lead, service: string, tone: OutreachTone, 
   return { businessName: lead.name, category: lead.category, websiteStatus: lead.website ? 'listed' : 'not_listed', googleProfileStatus: lead.opportunity === 'Perfil incompleto' ? 'incomplete' : 'complete', service: service.trim() || 'sites e presença digital', tone, stage, lastReply, senderName, greeting, offerDetails }
 }
 
-export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutreachAssistantProps) {
+export function AiOutreachAssistant({ lead, currentStage, latestInboundReply, onUseMessage }: AiOutreachAssistantProps) {
   const dialogRef = useRef<HTMLElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const generatorChosenByUser = useRef(false)
   const [stage, setStage] = useState<ConversationStage>(conversationStages.find((item) => item === (currentStage ?? lead.conversationStage)) ?? 'Abertura')
   const [lastReply, setLastReply] = useState('')
   const [senderName, setSenderName] = useState('Cristhian')
@@ -58,39 +54,10 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
   const [service, setService] = useState('Site institucional')
   const [offerDetails, setOfferDetails] = useState('')
   const [tone, setTone] = useState<OutreachTone>('Profissional')
-  const [generator, setGenerator] = useState<OutreachGenerator>('gemini')
-  const [openBotAgents, setOpenBotAgents] = useState<OpenBotAgent[]>([])
-  const [selectedOpenBotAgentId, setSelectedOpenBotAgentId] = useState('')
-  const [isLoadingOpenBotAgents, setIsLoadingOpenBotAgents] = useState(false)
-  const [openBotAgentsError, setOpenBotAgentsError] = useState('')
   const [result, setResult] = useState<GeneratedOutreach>()
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState('')
   const [copiedField, setCopiedField] = useState<CopyField>()
-
-  useEffect(() => {
-    if (!isOpen) return
-    let isCurrent = true
-    setIsLoadingOpenBotAgents(true)
-    setOpenBotAgentsError('')
-    void getOpenBotAgents().then((agents) => {
-      if (!isCurrent) return
-      setOpenBotAgents(agents)
-      const prospectingAgent = agents.find((agent) => agent.name.toLocaleLowerCase('pt-BR') === 'digiprospector')
-      setSelectedOpenBotAgentId((selected) => agents.some((agent) => agent.id === selected)
-        ? selected
-        : prospectingAgent?.id ?? '')
-      if (prospectingAgent && !generatorChosenByUser.current) {
-        setGenerator('openbot')
-        setResult(undefined)
-      }
-    }).catch((agentError) => {
-      if (isCurrent) setOpenBotAgentsError(agentError instanceof Error ? agentError.message : 'Não foi possível conectar aos agentes do OpenBot.')
-    }).finally(() => {
-      if (isCurrent) setIsLoadingOpenBotAgents(false)
-    })
-    return () => { isCurrent = false }
-  }, [isOpen])
 
   useEffect(() => {
     if (!isOpen) return
@@ -115,14 +82,15 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
     setIsOpen(false)
     setResult(undefined)
     setError('')
+    setLastReply('')
     setOfferDetails('')
   }, [lead.id])
 
   useEffect(() => {
-    if (!isOpen || generator !== 'gemini' || !service.trim()) return
+    if (!isOpen || !service.trim()) return
     let isCurrent = true
 
-    void getCachedAiOutreach(createGenerationInput(lead, service, tone, stage, lastReply, senderName, greeting, offerDetails)).then((cached) => {
+    void getCachedOpenClawOutreach(createGenerationInput(lead, service, tone, stage, lastReply, senderName, greeting, offerDetails)).then((cached) => {
       if (isCurrent && cached) {
         setResult(cached)
         setError('')
@@ -132,7 +100,7 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
     return () => {
       isCurrent = false
     }
-  }, [isOpen, generator, lead, service, tone, stage, lastReply, senderName, greeting, offerDetails])
+  }, [isOpen, lead, service, tone, stage, lastReply, senderName, greeting, offerDetails])
 
   function commercialStageNeedsDetails() {
     return !hasExplicitRefusal(lastReply) && (stage === 'Apresentar condições' || stage === 'Confirmar decisão')
@@ -171,15 +139,7 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
     setResult(undefined)
     try {
       const input = createGenerationInput(lead, service, tone, stage, lastReply, senderName, greeting, offerDetails)
-      if (generator === 'openbot') {
-        if (!selectedOpenBotAgentId) {
-          setError('Ative Local scripts no DigiProspector ou selecione um agente disponível no OpenBot.')
-          return
-        }
-        setResult(await generateOpenBotOutreach(input, selectedOpenBotAgentId))
-      } else {
-        setResult(await generateAiOutreach(input))
-      }
+      setResult(await generateOpenClawOutreach(input))
     } catch (generationError) {
       setError(
         generationError instanceof Error
@@ -232,7 +192,7 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
           >
             <header className="ai-outreach-header">
               <div>
-                <span className="eyebrow">ABORDAGEM COM IA</span>
+                <span className="eyebrow">RASCUNHO COM OPENCLAW</span>
                 <h2 id="ai-outreach-title">Continuar conversa com {lead.name}</h2>
               </div>
               <button className="ai-outreach-close" type="button" onClick={() => setIsOpen(false)} aria-label="Fechar">
@@ -241,36 +201,11 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
             </header>
 
             <p className="ai-outreach-privacy">
-              A resposta informada entra no contexto da IA junto com os dados comerciais e a etapa. Inclua apenas o necessário.
+              A resposta informada e os dados comerciais entram no contexto do OpenClaw. Inclua apenas o necessário.
             </p>
 
             <p className="ai-outreach-note">Cumprimente, apresente-se como Cristhian e confirme se falou com a pessoa responsável. Depois, entenda a necessidade e avance com uma pergunta principal por vez. O DigiBusca cria rascunhos para você revisar.</p>
             <div className="ai-outreach-form">
-              <label><span>Gerar com</span><AppSelect
-                value={generator}
-                disabled={isGenerating}
-                ariaLabel="Gerar com"
-                onValueChange={(value) => { generatorChosenByUser.current = true; setGenerator(value as OutreachGenerator); setResult(undefined); setError('') }}
-                options={[
-                  { value: 'gemini', label: 'Gemini' },
-                  { value: 'openbot', label: 'Agente do OpenBot' },
-                ]}
-              /></label>
-              {generator === 'openbot' && <>
-                {openBotAgents.length > 0 ? <label><span>Agente</span><AppSelect
-                  value={selectedOpenBotAgentId}
-                  disabled={isGenerating || isLoadingOpenBotAgents}
-                  ariaLabel="Agente OpenBot"
-                  placeholder="Selecione um agente"
-                  onValueChange={(value) => { setSelectedOpenBotAgentId(value); setResult(undefined) }}
-                  options={[
-                    { value: '', label: 'Selecione um agente', disabled: true },
-                    ...openBotAgents.map((agent) => ({ value: agent.id, label: agent.name })),
-                  ]}
-                /></label> : <p className="ai-outreach-openbot-status" role={openBotAgentsError ? 'alert' : 'status'}>
-                  {isLoadingOpenBotAgents ? 'Conectando ao OpenBot…' : openBotAgentsError || 'Nenhum agente com Local scripts ativo foi encontrado.'}
-                </p>}
-              </>}
               <label><span>Etapa da conversa</span><AppSelect
                 value={stage}
                 disabled={isGenerating}
@@ -286,6 +221,16 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
                 onValueChange={(value) => { setGreeting(value as OutreachGreeting); setResult(undefined) }}
                 options={greetingOptions.map((item) => ({ value: item, label: item }))}
               /></label> : <label><span>O que a pessoa respondeu?</span><textarea value={lastReply} disabled={isGenerating} maxLength={2000} onChange={(event) => { setLastReply(event.target.value); setResult(undefined) }} placeholder="Cole ou resuma a resposta para contextualizar a próxima mensagem" /></label>}
+              {stage !== 'Abertura' && latestInboundReply && <div className="ai-outreach-inbound-context">
+                <div>
+                  <strong>Última resposta recebida</strong>
+                  <blockquote>{latestInboundReply}</blockquote>
+                </div>
+                <button className="text-button" type="button" disabled={isGenerating} onClick={() => { setLastReply(latestInboundReply); setResult(undefined); setError('') }}>
+                  Usar esta resposta
+                </button>
+                <small>Ela só vai ao gerador quando você pedir o rascunho. Nada é enviado ao WhatsApp.</small>
+              </div>}
               {(stage === 'Pedir permissão' || stage === 'Apresentar ideia' || stage === 'Qualificar interesse') && <label>
                 <span>Serviço que você oferece</span>
                 <input
@@ -326,12 +271,12 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
             </div>
 
             <div className="ai-outreach-actions">
-              <button className="primary-button" type="button" onClick={() => void handleGenerate()} disabled={isGenerating || (generator === 'openbot' && (isLoadingOpenBotAgents || openBotAgents.length === 0 || !selectedOpenBotAgentId))}>
+              <button className="primary-button" type="button" onClick={() => void handleGenerate()} disabled={isGenerating}>
                 {isGenerating ? <RefreshCw className="ai-spinning" size={17} /> : <Sparkles size={17} />}
-                {isGenerating ? 'Criando...' : generator === 'openbot' ? 'Gerar com agente' : 'Gerar com IA'}
+                {isGenerating ? 'OpenClaw criando…' : 'Gerar com OpenClaw'}
               </button>
               <button className="secondary-button" type="button" onClick={handleReadyTemplate} disabled={isGenerating}>
-                Usar modelo sem IA
+                Usar modelo seguro
               </button>
             </div>
 
@@ -344,13 +289,7 @@ export function AiOutreachAssistant({ lead, currentStage, onUseMessage }: AiOutr
                     <span>{analysisLabels[result.analysis.leadType]}</span>
                     <span>{confidenceLabels[result.analysis.confidence]}</span>
                     <span>
-                      {result.cacheHit
-                        ? 'Resultado em cache'
-                        : result.generationSource === 'ai'
-                          ? 'Gerada com IA'
-                          : result.generationSource === 'openbot'
-                            ? 'Gerada pelo agente OpenBot'
-                            : 'Modelo seguro'}
+                      {result.cacheHit ? 'Resultado em cache' : result.generationSource === 'openclaw' ? 'Gerada pelo OpenClaw' : 'Modelo seguro'}
                     </span>
                   </div>
                   <p>{result.analysis.evidence[0]}</p>

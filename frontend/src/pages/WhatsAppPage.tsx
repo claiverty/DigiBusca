@@ -10,17 +10,11 @@ import {
   getWhatsAppEvolutionSetupStatus,
   getWhatsAppConnections,
   getWhatsAppConversationMessages,
-  getWhatsAppConversationQualification,
   getWhatsAppConversations,
   getWhatsAppHumanPendingCount,
   getWhatsAppHumanPendingConversations,
   linkWhatsAppConversationToLead,
   getWhatsAppAutomationProfile,
-  getWhatsAppAgentModels,
-  connectWhatsAppAiProvider,
-  disconnectWhatsAppAiProvider,
-  migrateWhatsAppAiProvider,
-  getWhatsAppOpenBotAgentStatus,
   saveWhatsAppAutomationProfile,
   saveGoogleCalendarOAuthClient,
   startGoogleCalendarConnection,
@@ -28,16 +22,10 @@ import {
   type WhatsAppEvolutionSetupStatus,
   type WhatsAppAutomationProfileInput,
   type WhatsAppConnection,
-  type WhatsAppAgentQualification,
-  type WhatsAppAgentModelChoice,
   type WhatsAppConversation,
   type WhatsAppLinkedLeadContext,
   type WhatsAppMessage,
-  type WhatsAppOpenBotAgentStatus,
-  type WhatsAppAiProviderId,
-  type WhatsAppAiProviderSource,
   type GoogleCalendarConnectionStatus,
-  WhatsAppAiProviderOperationError,
 } from '../services/whatsappService'
 import { getSavedLeads, type SavedLeadState } from '../services/leadsService'
 import { AppSelect, type AppSelectOption } from '../components/AppSelect'
@@ -108,50 +96,10 @@ function newAutomationProfileDraft(phoneNumberId: string): WhatsAppAutomationPro
       'Os valores, prazos, escopo e condições comerciais são definidos conforme cada projeto e precisam ser confirmados antes de informar ao cliente.',
     ].join('\n'),
     escalationContact: 'este mesmo WhatsApp',
-    responseMode: 'digibot_agent',
-    openBotAgentId: '',
-    agentProvider: 'google',
-    agentModel: 'gemini-3.8-flash',
+    responseMode: 'openclaw',
     automationEnabled: false,
     channelApproved: false,
     contentApproved: false,
-  }
-}
-
-function getAiProviderStatusKey(provider: WhatsAppAiProviderId): 'google' | 'anthropic' | 'openaiCompatible' {
-  return provider === 'openai-compatible' ? 'openaiCompatible' : provider
-}
-
-function getAiProviderSource(status: WhatsAppEvolutionSetupStatus | null, provider: WhatsAppAiProviderId): WhatsAppAiProviderSource {
-  const key = getAiProviderStatusKey(provider)
-  return status?.agentProviderSources?.[key] ?? (status?.agentProviders?.[key] ? 'server' : 'none')
-}
-
-function getAiProviderStatusLabel(status: WhatsAppEvolutionSetupStatus | null, provider: WhatsAppAiProviderId) {
-  const source = getAiProviderSource(status, provider)
-  if (source === 'panel') return 'conectado no painel'
-  if (source === 'server') return 'configurado na VPS'
-  if (source === 'disconnected') return 'desconectado'
-  if (source === 'unavailable') return 'status indisponível'
-  return 'não conectado'
-}
-
-function updateAiProviderStatus(
-  status: WhatsAppEvolutionSetupStatus,
-  provider: WhatsAppAiProviderId,
-  configured: boolean,
-  source: WhatsAppAiProviderSource,
-): WhatsAppEvolutionSetupStatus {
-  const key = getAiProviderStatusKey(provider)
-  const sources = status.agentProviderSources ?? {
-    google: status.agentProviders.google ? 'server' as const : 'none' as const,
-    anthropic: status.agentProviders.anthropic ? 'server' as const : 'none' as const,
-    openaiCompatible: status.agentProviders.openaiCompatible ? 'server' as const : 'none' as const,
-  }
-  return {
-    ...status,
-    agentProviders: { ...status.agentProviders, [key]: configured },
-    agentProviderSources: { ...sources, [key]: source },
   }
 }
 
@@ -393,22 +341,8 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
   const [openClawSessionManuallyConfirmed, setOpenClawSessionManuallyConfirmed] = useState(false)
   const [automationPhoneNumberId, setAutomationPhoneNumberId] = useState('')
   const [automationForm, setAutomationForm] = useState<WhatsAppAutomationProfileInput>(newAutomationProfileDraft(''))
-  const [agentModelChoices, setAgentModelChoices] = useState<AppSelectOption[]>([])
-  const [agentModelsState, setAgentModelsState] = useState<LoadState>('ready')
-  const [agentModelsError, setAgentModelsError] = useState('')
-  const [agentApiKey, setAgentApiKey] = useState('')
-  const [agentBaseUrl, setAgentBaseUrl] = useState('https://api.openai.com/v1')
-  const [agentProviderBusy, setAgentProviderBusy] = useState(false)
-  const [agentProviderError, setAgentProviderError] = useState('')
-  const [agentProviderNotice, setAgentProviderNotice] = useState('')
   const [automationPersistedEnabled, setAutomationPersistedEnabled] = useState(false)
   const [automationPersistedResponseMode, setAutomationPersistedResponseMode] = useState<WhatsAppAutomationProfileInput['responseMode']>('handoff_only')
-  const [automationPersistedOpenBotAgentId, setAutomationPersistedOpenBotAgentId] = useState('')
-  const [automationPersistedAgentProvider, setAutomationPersistedAgentProvider] = useState<'google' | 'anthropic' | 'openai-compatible'>('google')
-  const [automationPersistedAgentModel, setAutomationPersistedAgentModel] = useState('gemini-3.8-flash')
-  const [conversationQualification, setConversationQualification] = useState<WhatsAppAgentQualification | null>(null)
-  const [openBotAgentStatus, setOpenBotAgentStatus] = useState<WhatsAppOpenBotAgentStatus | null>(null)
-  const [openBotAgentCheckBusy, setOpenBotAgentCheckBusy] = useState(false)
   const [automationProfileSaved, setAutomationProfileSaved] = useState(false)
   const [automationState, setAutomationState] = useState<LoadState>('ready')
   const [automationBusy, setAutomationBusy] = useState(false)
@@ -543,9 +477,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
       setAutomationForm(newAutomationProfileDraft(''))
       setAutomationPersistedEnabled(false)
       setAutomationPersistedResponseMode('handoff_only')
-      setAutomationPersistedOpenBotAgentId('')
-      setOpenBotAgentStatus(null)
-      setAutomationProfileSaved(false)
+        setAutomationProfileSaved(false)
       setAutomationState('ready')
       return () => { active = false }
     }
@@ -553,9 +485,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
       setAutomationForm(newAutomationProfileDraft(automationPhoneNumberId))
       setAutomationPersistedEnabled(false)
       setAutomationPersistedResponseMode('handoff_only')
-      setAutomationPersistedOpenBotAgentId('')
-      setOpenBotAgentStatus(null)
-      setAutomationProfileSaved(false)
+        setAutomationProfileSaved(false)
       setAutomationState('ready')
       return () => { active = false }
     }
@@ -568,11 +498,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
         if (!active) return
         setAutomationPersistedEnabled(profile?.automationEnabled === true)
         setAutomationPersistedResponseMode(profile?.responseMode ?? 'handoff_only')
-        setAutomationPersistedOpenBotAgentId(profile?.openBotAgentId ?? '')
-        setAutomationPersistedAgentProvider(profile?.agentProvider ?? 'google')
-        setAutomationPersistedAgentModel(profile?.agentModel ?? 'gemini-3.8-flash')
-        setOpenBotAgentStatus(null)
-        setAutomationProfileSaved(Boolean(profile))
+            setAutomationProfileSaved(Boolean(profile))
         setAutomationForm(profile ? {
           phoneNumberId: profile.phoneNumberId,
           businessName: profile.businessName,
@@ -581,9 +507,6 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
           approvedFacts: profile.approvedFacts,
           escalationContact: profile.escalationContact,
           responseMode: profile.responseMode,
-          openBotAgentId: profile.openBotAgentId,
-          agentProvider: profile.agentProvider,
-          agentModel: profile.agentModel,
           automationEnabled: profile.automationEnabled,
           channelApproved: Boolean(profile.channelApprovedAt),
           contentApproved: Boolean(profile.contentApprovedAt),
@@ -594,49 +517,13 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
         if (!active) return
         setAutomationPersistedEnabled(false)
         setAutomationPersistedResponseMode('handoff_only')
-        setAutomationPersistedOpenBotAgentId('')
-        setAutomationPersistedAgentProvider('google')
-        setAutomationPersistedAgentModel('gemini-3.8-flash')
-        setOpenBotAgentStatus(null)
-        setAutomationProfileSaved(false)
+            setAutomationProfileSaved(false)
         setAutomationError(error instanceof Error ? error.message : 'Não foi possível carregar as regras da automação.')
         setAutomationState('error')
       })
     return () => { active = false }
   }, [automationPhoneNumberId, status?.automationStorageReady])
 
-  useEffect(() => {
-    if (automationForm.responseMode !== 'digibot_agent') {
-      setAgentModelChoices([])
-      setAgentModelsError('')
-      setAgentModelsState('ready')
-      return
-    }
-
-    let active = true
-    setAgentModelChoices([])
-    setAgentModelsError('')
-    setAgentModelsState('loading')
-    void getWhatsAppAgentModels(automationForm.agentProvider)
-      .then((models: WhatsAppAgentModelChoice[]) => {
-        if (!active) return
-        setAgentModelChoices(models.map((model) => ({ value: model.id, label: model.label })))
-        setAgentModelsState('ready')
-      })
-      .catch((error: unknown) => {
-        if (!active) return
-        setAgentModelChoices([])
-        setAgentModelsError(error instanceof Error ? error.message : 'Não foi possível carregar os modelos deste provedor.')
-        setAgentModelsState('error')
-      })
-    return () => { active = false }
-  }, [
-    automationForm.agentProvider,
-    automationForm.responseMode,
-    status?.agentProviders?.google,
-    status?.agentProviders?.anthropic,
-    status?.agentProviders?.openaiCompatible,
-  ])
 
   useEffect(() => {
     let active = true
@@ -708,19 +595,6 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
     return () => { active = false }
   }, [selectedConversationId, refreshKey])
 
-  useEffect(() => {
-    let active = true
-    setConversationQualification(null)
-    if (!selectedConversationId) return () => { active = false }
-    void getWhatsAppConversationQualification(selectedConversationId)
-      .then((qualification) => {
-        if (active) setConversationQualification(qualification)
-      })
-      .catch(() => {
-        if (active) setConversationQualification(null)
-      })
-    return () => { active = false }
-  }, [selectedConversationId, refreshKey])
 
   useEffect(() => {
     if (activeTab !== 'inbox') return
@@ -796,9 +670,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
     status.openClawStorageReady && status.openClawGatewayReady && openClawConnectionRegistered,
   )
   const openClawSessionCanActivate = status?.openClawSessionLiveVerified === true || openClawSessionManuallyConfirmed
-  const selectedAutomationRuntimeEnabled = automationForm.responseMode === 'openclaw'
-    ? status?.openClawRuntimeEnabled === true
-    : status?.automationRuntimeEnabled === true
+  const selectedAutomationRuntimeEnabled = status?.openClawRuntimeEnabled === true
   const visibleWhatsAppConnections = connections.filter((connection) => (
     connection.platformType === 'OPENCLAW_WEB' || evolutionIntegrationEnabled
   ))
@@ -839,7 +711,6 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
       ? current
       : openClawConnection?.phoneNumberId ?? '')
     setConnectQrCode('')
-    setOpenBotAgentStatus(null)
   }, [status?.evolutionIntegrationEnabled, automationForm.responseMode, connections])
 
   useLayoutEffect(() => {
@@ -863,133 +734,8 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
     setAutomationForm((current) => ({ ...current, [key]: value, contentApproved: false, automationEnabled: false }))
   }
 
-  async function checkOpenBotAgent() {
-    const agentId = automationForm.openBotAgentId.trim()
-    if (!agentId) {
-      setAutomationError('Informe o ID do agente dedicado Cristhian antes de verificar.')
-      return
-    }
-    setOpenBotAgentCheckBusy(true)
-    setAutomationError('')
-    setAutomationNotice('')
-    try {
-      const result = await getWhatsAppOpenBotAgentStatus(agentId)
-      setOpenBotAgentStatus(result)
-      if (!result.connected) setAutomationError('O agente não está disponível na bridge privada da Local scripts API.')
-    } catch (error) {
-      setOpenBotAgentStatus(null)
-      setAutomationError(error instanceof Error ? error.message : 'Não foi possível verificar o agente OpenBot.')
-    } finally {
-      setOpenBotAgentCheckBusy(false)
-    }
-  }
-
-  function reflectPausedAutomationAfterProviderFailure(error: unknown, provider: WhatsAppAiProviderId) {
-    if (
-      !(error instanceof WhatsAppAiProviderOperationError) || !error.automationPaused ||
-      automationPersistedResponseMode !== 'digibot_agent' || automationPersistedAgentProvider !== provider
-    ) return
-    setAutomationPersistedEnabled(false)
-    setAutomationForm((current) => ({ ...current, automationEnabled: false, contentApproved: false }))
-    setAgentProviderNotice('A conexão não foi concluída, então o Cristhian foi pausado por segurança. Confirme a conexão e aprove novamente as respostas antes de reativar.')
-  }
-
-  async function connectAiProvider() {
-    setAgentProviderBusy(true)
-    setAgentProviderError('')
-    setAgentProviderNotice('')
-    try {
-      const result = await connectWhatsAppAiProvider({
-        provider: automationForm.agentProvider,
-        apiKey: agentApiKey,
-        ...(automationForm.agentProvider === 'openai-compatible' ? { baseUrl: agentBaseUrl } : {}),
-      })
-      const modelOptions = result.models.map((model) => ({ value: model.id, label: model.label }))
-      setAgentModelChoices(modelOptions)
-      setAgentModelsState('ready')
-      setAgentModelsError('')
-      setAutomationForm((current) => ({
-        ...current,
-        agentModel: modelOptions.some((model) => model.value === current.agentModel)
-          ? current.agentModel
-          : modelOptions[0]?.value ?? '',
-        contentApproved: false,
-        automationEnabled: false,
-      }))
-      setStatus((current) => current ? updateAiProviderStatus(current, result.provider, true, 'panel') : current)
-      if (automationPersistedResponseMode === 'digibot_agent' && automationPersistedAgentProvider === result.provider) {
-        setAutomationPersistedEnabled(false)
-      }
-      setAgentApiKey('')
-      setAgentProviderNotice(`Conexão validada. ${result.models.length} modelos disponíveis. Revise e aprove novamente as respostas antes de reativar o Cristhian.`)
-      void loadStatus()
-    } catch (error) {
-      reflectPausedAutomationAfterProviderFailure(error, automationForm.agentProvider)
-      setAgentProviderError(error instanceof Error ? error.message : 'Não foi possível conectar este provedor de IA.')
-    } finally {
-      setAgentProviderBusy(false)
-    }
-  }
-
-  async function disconnectAiProvider() {
-    setAgentProviderBusy(true)
-    setAgentProviderError('')
-    setAgentProviderNotice('')
-    try {
-      await disconnectWhatsAppAiProvider(automationForm.agentProvider)
-      setStatus((current) => current ? updateAiProviderStatus(current, automationForm.agentProvider, false, 'disconnected') : current)
-      if (automationPersistedResponseMode === 'digibot_agent' && automationPersistedAgentProvider === automationForm.agentProvider) {
-        setAutomationPersistedEnabled(false)
-      }
-      setAgentModelChoices([])
-      setAutomationForm((current) => ({ ...current, agentModel: '', contentApproved: false, automationEnabled: false }))
-      setAgentProviderNotice('Provedor desconectado. Revise o modo de atendimento antes de ativar as respostas.')
-      void loadStatus()
-    } catch (error) {
-      reflectPausedAutomationAfterProviderFailure(error, automationForm.agentProvider)
-      setAgentProviderError(error instanceof Error ? error.message : 'Não foi possível desconectar este provedor de IA.')
-    } finally {
-      setAgentProviderBusy(false)
-    }
-  }
-
-  async function migrateAiProvider() {
-    setAgentProviderBusy(true)
-    setAgentProviderError('')
-    setAgentProviderNotice('')
-    try {
-      const result = await migrateWhatsAppAiProvider(automationForm.agentProvider)
-      const modelOptions = result.models.map((model) => ({ value: model.id, label: model.label }))
-      setAgentModelChoices(modelOptions)
-      setAgentModelsState('ready')
-      setAgentModelsError('')
-      setAutomationForm((current) => ({
-        ...current,
-        agentModel: modelOptions.some((model) => model.value === current.agentModel)
-          ? current.agentModel
-          : modelOptions[0]?.value ?? '',
-        contentApproved: false,
-        automationEnabled: false,
-      }))
-      setStatus((current) => current ? updateAiProviderStatus(current, result.provider, true, 'panel') : current)
-      if (automationPersistedResponseMode === 'digibot_agent' && automationPersistedAgentProvider === result.provider) {
-        setAutomationPersistedEnabled(false)
-      }
-      setAgentProviderNotice(`Conexão da VPS salva no painel. ${result.models.length} modelos disponíveis. Revise e aprove novamente as respostas antes de reativar o Cristhian.`)
-      void loadStatus()
-    } catch (error) {
-      reflectPausedAutomationAfterProviderFailure(error, automationForm.agentProvider)
-      setAgentProviderError(error instanceof Error ? error.message : 'Não foi possível migrar a conexão da VPS para o painel.')
-    } finally {
-      setAgentProviderBusy(false)
-    }
-  }
-
   async function saveAutomationSettings() {
     const responseModeChanged = automationProfileSaved && automationPersistedResponseMode !== automationForm.responseMode
-    const openBotAgentChanged = automationProfileSaved && automationPersistedOpenBotAgentId !== automationForm.openBotAgentId
-    const agentProviderChanged = automationProfileSaved && automationPersistedAgentProvider !== automationForm.agentProvider
-    const agentModelChanged = automationProfileSaved && automationPersistedAgentModel !== automationForm.agentModel
     setAutomationBusy(true)
     setAutomationError('')
     setAutomationNotice('')
@@ -998,22 +744,16 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
       setAutomationForm({
         ...automationForm,
         responseMode: saved.responseMode,
-        openBotAgentId: saved.openBotAgentId,
-        agentProvider: saved.agentProvider,
-        agentModel: saved.agentModel,
         automationEnabled: saved.automationEnabled,
         channelApproved: Boolean(saved.channelApprovedAt),
         contentApproved: Boolean(saved.contentApprovedAt),
       })
       setAutomationPersistedEnabled(saved.automationEnabled)
       setAutomationPersistedResponseMode(saved.responseMode)
-      setAutomationPersistedOpenBotAgentId(saved.openBotAgentId)
-      setAutomationPersistedAgentProvider(saved.agentProvider)
-      setAutomationPersistedAgentModel(saved.agentModel)
       setAutomationProfileSaved(true)
       setAutomationNotice(saved.automationEnabled
         ? 'Regras salvas. A automação só responderá a novas mensagens recebidas dentro da janela permitida.'
-        : responseModeChanged || openBotAgentChanged || agentProviderChanged || agentModelChanged
+        : responseModeChanged
           ? 'Modo atualizado. As respostas foram pausadas e a aprovação do conteúdo precisa ser feita novamente antes de ativar.'
           : 'Rascunho salvo. A automação continua desativada.')
     } catch (error) {
@@ -1172,28 +912,6 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
     }
   }
 
-  const openBotCanEnable = Boolean(
-    status?.openBotReplyRuntimeEnabled &&
-    status.openBotBridgeConfigured &&
-    status.openBotAgentSafetyConfirmed &&
-    openBotAgentStatus?.connected &&
-    openBotAgentStatus.agentId === automationForm.openBotAgentId.trim(),
-  )
-  const digiBuscaAgentProviderConfigured = automationForm.agentProvider === 'google'
-    ? status?.agentProviders?.google === true
-    : automationForm.agentProvider === 'anthropic'
-      ? status?.agentProviders?.anthropic === true
-      : status?.agentProviders?.openaiCompatible === true
-  const digiBuscaAgentProviderSource = getAiProviderSource(status, automationForm.agentProvider)
-  const selectedAgentModelAvailable = agentModelChoices.some((model) => model.value === automationForm.agentModel)
-  const agentModelOptions = automationForm.agentModel && !selectedAgentModelAvailable
-    ? [{ value: automationForm.agentModel, label: `${automationForm.agentModel} · salvo anteriormente` }, ...agentModelChoices]
-    : agentModelChoices
-  const digiBuscaAgentCanEnable = Boolean(
-    status?.digiBuscaAgentRuntimeEnabled && status.digiBuscaAgentStorageReady && digiBuscaAgentProviderConfigured &&
-    selectedAgentModelAvailable,
-  )
-
   return (
     <section className="whatsapp-page">
       <header className="whatsapp-page-header">
@@ -1313,9 +1031,9 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
                     </span>
                     {conversation.linkedLeadId && <span className="whatsapp-conversation-crm">Empresa · {conversation.linkedLeadName || 'Lead vinculado'}</span>}
                     <span className="whatsapp-conversation-preview">{conversation.lastMessagePreview || 'Mensagem recebida'}</span>
-                    {(conversation.automationPauseReason === 'handoff' || conversation.automationPauseReason === 'handoff_send_failed' || conversation.automationPauseReason === 'provider_unavailable' || conversation.automationPauseReason === 'schedule_review_required') && (
+                    {(conversation.automationPauseReason === 'handoff' || conversation.automationPauseReason === 'handoff_send_failed' || conversation.automationPauseReason === 'schedule_review_required') && (
                       <span className="whatsapp-conversation-handoff">
-                        {conversation.automationPauseReason === 'schedule_review_required' ? 'Pedido de agenda' : conversation.automationPauseReason === 'provider_unavailable' ? 'Gemini indisponível; tentar novamente' : conversation.automationPauseReason === 'handoff_send_failed' ? 'Falha de envio anterior' : 'Atendimento humano pendente'}
+                        {conversation.automationPauseReason === 'schedule_review_required' ? 'Pedido de agenda' : conversation.automationPauseReason === 'handoff_send_failed' ? 'Falha de envio anterior' : 'Atendimento humano pendente'}
                       </span>
                     )}
                   </span>
@@ -1351,7 +1069,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
                 />
                 <div className="whatsapp-thread-automation">
                   <span className={selectedConversation.automationPaused ? 'is-paused' : 'is-running'}>
-                    {selectedConversation.automationOptedOut ? 'Pedido de parada registrado; automação bloqueada' : selectedConversation.automationPauseReason === 'schedule_review_required' ? 'Pedido de agenda para conferir; automação continua ativa' : selectedConversation.automationPauseReason === 'provider_unavailable' ? 'Gemini temporariamente indisponível; resposta pendente' : selectedConversation.automationPauseReason === 'handoff_send_failed' ? 'Falha de envio anterior; automação pausada' : selectedConversation.automationPauseReason === 'handoff' ? 'Atendimento humano pendente; automação pausada' : selectedConversation.automationPaused ? 'Automação pausada nesta conversa' : 'Automação pode responder se estiver aprovada e ativa'}
+                    {selectedConversation.automationOptedOut ? 'Pedido de parada registrado; automação bloqueada' : selectedConversation.automationPauseReason === 'schedule_review_required' ? 'Pedido de agenda para conferir; automação continua ativa' : selectedConversation.automationPauseReason === 'handoff_send_failed' ? 'Falha de envio anterior; automação pausada' : selectedConversation.automationPauseReason === 'handoff' ? 'Atendimento humano pendente; automação pausada' : selectedConversation.automationPaused ? 'Automação pausada nesta conversa' : 'Automação pode responder se estiver aprovada e ativa'}
                   </span>
                   {selectedConversation.automationPauseReason === 'schedule_review_required' && !selectedConversation.automationPaused ? (
                     <button className="secondary-button" type="button" onClick={() => void clearScheduleReview()} disabled={pauseBusy}>
@@ -1361,7 +1079,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
                   ) : (
                     <button className="secondary-button" type="button" onClick={() => void toggleConversationAutomation()} disabled={pauseBusy || selectedConversation.automationOptedOut === true}>
                       {selectedConversation.automationPaused ? <Play size={14} /> : <Pause size={14} />}
-                      {pauseBusy ? 'Atualizando…' : selectedConversation.automationOptedOut ? 'Parada respeitada' : selectedConversation.automationPauseReason === 'provider_unavailable' ? 'Tentar resposta novamente' : selectedConversation.automationPaused ? 'Retomar automação' : 'Assumir no WhatsApp'}
+                      {pauseBusy ? 'Atualizando…' : selectedConversation.automationOptedOut ? 'Parada respeitada' : selectedConversation.automationPaused ? 'Retomar automação' : 'Assumir no WhatsApp'}
                     </button>
                   )}
                 </div>
@@ -1371,23 +1089,8 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
                 {selectedConversation.automationPauseReason === 'handoff' && (
                   <p className="whatsapp-thread-note" role="status">A automação foi pausada para esta conversa. {selectedConversation.automationHandoffNote ? `Motivo: ${selectedConversation.automationHandoffNote}. ` : ''}Revise o histórico e responda manualmente pelo WhatsApp conectado; retome a automação quando estiver pronto.</p>
                 )}
-                {selectedConversation.automationPauseReason === 'provider_unavailable' && (
-                  <p className="whatsapp-thread-note" role="alert">O Gemini não respondeu após três tentativas. Use “Tentar resposta novamente” para responder à última mensagem pendente. Uma nova mensagem também libera uma nova tentativa.</p>
-                )}
                 {selectedConversation.automationPauseReason === 'handoff_send_failed' && (
                   <p className="whatsapp-thread-note" role="alert">Uma tentativa de envio anterior falhou. A automação permanece pausada; confira o WhatsApp conectado e responda por lá.</p>
-                )}
-                {conversationQualification && Object.keys(conversationQualification).length > 0 && (
-                  <aside className="whatsapp-agent-summary" aria-label="Informações de projeto identificadas pelo Cristhian">
-                    <span className="eyebrow">RESUMO DO PROJETO</span>
-                    {([
-                      ['projectType', 'Projeto'], ['objective', 'Objetivo'], ['priority', 'Prioridade'],
-                      ['timeline', 'Prazo mencionado'], ['serviceInterest', 'Serviço de interesse'],
-                    ] as const).filter(([key]) => conversationQualification[key]).map(([key, label]) => (
-                      <p key={key}><strong>{label}:</strong> {conversationQualification[key]}</p>
-                    ))}
-                    <small>Dados registrados a partir de mensagens recebidas do lead.</small>
-                  </aside>
                 )}
                 {pauseError && <p className="whatsapp-connect-state is-error" role="alert">{pauseError}</p>}
                 <div className="whatsapp-thread-messages" aria-live="polite" ref={threadMessagesRef}>
@@ -1638,10 +1341,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
               {((automationForm.responseMode === 'openclaw' && status?.openClawStorageReady === false) || (automationForm.responseMode !== 'openclaw' && status?.automationStorageReady === false)) && (
                 automationForm.responseMode === 'openclaw'
                   ? <p className="whatsapp-connect-state is-pending">A verificação do banco ou das permissões do OpenClaw falhou. Confira as migrations 022 e 024 e o acesso do serviço às colunas necessárias.</p>
-                  : <p className="whatsapp-connect-state is-pending">A estrutura de atendimento ainda não está completa no Supabase. Aplique as migrations <code>011_whatsapp_reply_automation.sql</code>, <code>014_whatsapp_automation_response_mode.sql</code>, <code>016_whatsapp_openbot_replies.sql</code> e <code>019_digibot_agent_runtime.sql</code> antes de salvar.</p>
-              )}
-              {status?.automationRuntimeEnabled === false && automationForm.responseMode !== 'openclaw' && (
-                <p className="whatsapp-connect-state is-pending">O interruptor global do servidor está desligado. Para disponibilizar ativação, configure <code>WHATSAPP_AUTOMATION_RUNTIME_ENABLED=true</code> após aprovar canal e conteúdo.</p>
+                  : <p className="whatsapp-connect-state is-pending">A estrutura de atendimento ainda não está completa no Supabase. Aplique as migrations de WhatsApp até <code>028_remove_legacy_ai_providers.sql</code> antes de salvar.</p>
               )}
               {automationState === 'loading' && <p className="whatsapp-connect-state">Carregando configuração…</p>}
 
@@ -1658,152 +1358,21 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
                     onValueChange={(value) => {
                       const responseMode = value as WhatsAppAutomationProfileInput['responseMode']
                       setAutomationForm((current) => ({ ...current, responseMode, contentApproved: false, automationEnabled: false }))
-                      setOpenBotAgentStatus(null)
                     }}
-                    options={evolutionIntegrationEnabled ? [
-                      { value: 'handoff_only', label: 'Somente atendimento humano' },
-                      { value: 'digibot_agent', label: 'Agente Cristhian gerenciado pelo DigiBusca' },
+                    options={[
                       { value: 'openclaw', label: 'OpenClaw · Cristhian principal no WhatsApp Web' },
-                      { value: 'gemini', label: 'Responder com Gemini dentro dos fatos aprovados' },
-                      { value: 'openbot', label: 'Responder com o agente OpenBot Cristhian' },
-                    ] : [{ value: 'openclaw', label: 'OpenClaw · Cristhian principal no WhatsApp Web' }]}
+                      { value: 'handoff_only', label: 'Somente atendimento humano' },
+                    ]}
                   />
-                  <small>{automationForm.responseMode === 'handoff_only'
-                    ? 'O texto da conversa não é enviado ao Gemini. Quando precisar de você, a conversa pausa e aparece como atendimento humano pendente na caixa de entrada; o lead não recebe aviso de transferência.'
-                    : automationForm.responseMode === 'openbot'
-                      ? 'O agente dedicado redige a resposta em JSON com os fatos aprovados e o histórico recente sanitizado. O backend aplica as validações e é o único componente que pode enviar pela Evolution.'
-                      : automationForm.responseMode === 'openclaw'
-                        ? 'O OpenClaw é o próprio Cristhian: recebe e envia pelo WhatsApp Web, enquanto o DigiBusca mantém o histórico, as aprovações e a fila. A ativação fica bloqueada até o número pareado, o MCP e a ponte privada estarem prontos.'
-                      : automationForm.responseMode === 'digibot_agent'
-                        ? 'O Cristhian roda no backend do DigiBusca, usa o histórico recente e fatos aprovados, pode registrar dados do projeto que o lead declarou e pedir sua entrada quando necessário. Conecte a API do provedor neste painel; no Google, Gemini 3.5 Flash assume se o modelo principal falhar.'
-                        : 'O Gemini recebe o histórico recente para responder com base nos fatos aprovados. Pedidos comerciais sem condições aprovadas, pedidos de atendimento humano e assuntos sensíveis ficam pendentes para você, sem aviso de transferência ao lead.'}</small>
+                  <small>{automationForm.responseMode === 'openclaw'
+                    ? 'O OpenClaw atende pelo WhatsApp Web e sincroniza as mensagens com o DigiBusca. A ativação exige o número pareado, o MCP e a ponte privada prontos.'
+                    : 'O sistema registra as conversas e pedidos de atendimento, sem gerar ou enviar respostas automáticas.'}</small>
                   {automationForm.responseMode === 'openclaw' && (
                     <small className="whatsapp-connect-state is-pending">
                       Estado: runtime {status?.openClawRuntimeEnabled ? 'habilitado' : 'desligado'} · MCP {status?.openClawMcpConfigured ? 'configurado' : 'pendente'} · ponte {status?.openClawBridgeConfigured ? 'configurada' : 'pendente'} · Gateway {status?.openClawGatewayReady ? 'acessível' : 'indisponível'} · banco {status?.openClawStorageReady ? 'pronto' : 'estrutura ou permissões pendentes'} · pareamento {openClawConnectionRegistered ? 'registrado' : 'pendente'}.
                     </small>
                   )}
                 </label>
-                {automationForm.responseMode === 'digibot_agent' && (
-                  <div className="whatsapp-form-field is-wide">
-                    <strong>Agente Cristhian · runtime do DigiBusca</strong>
-                    <label htmlFor="whatsapp-agent-provider">Provedor de IA</label>
-                    <AppSelect
-                      id="whatsapp-agent-provider"
-                      value={automationForm.agentProvider}
-                      ariaLabel="Provedor de IA"
-                      disabled={agentProviderBusy}
-                      onValueChange={(value) => {
-                        setAutomationForm((current) => ({
-                          ...current,
-                          agentProvider: value as WhatsAppAutomationProfileInput['agentProvider'],
-                          agentModel: current.agentProvider === value ? current.agentModel : '',
-                          contentApproved: false,
-                          automationEnabled: false,
-                        }))
-                        setAgentApiKey('')
-                        setAgentProviderError('')
-                        setAgentProviderNotice('')
-                      }}
-                      options={[
-                        { value: 'google', label: `Google Gemini · ${getAiProviderStatusLabel(status, 'google')}` },
-                        { value: 'anthropic', label: `Anthropic · ${getAiProviderStatusLabel(status, 'anthropic')}` },
-                        { value: 'openai-compatible', label: `OpenAI compatível · ${getAiProviderStatusLabel(status, 'openai-compatible')}` },
-                      ]}
-                    />
-                    {digiBuscaAgentProviderSource === 'panel' && <small>Esta conexão fica guardada no DigiBusca e é usada pelo agente que roda na VPS.</small>}
-                    {digiBuscaAgentProviderSource === 'server' && <small>A VPS já tem uma chave para este provedor. Salve-a no painel para centralizar a gestão da conexão; o cliente recebe a chave internamente, sem mostrá-la aqui.</small>}
-                    {digiBuscaAgentProviderSource === 'disconnected' && <small>Esta conexão foi desligada no painel. Para voltar a usar IA, conecte uma chave neste painel.</small>}
-                    {digiBuscaAgentProviderSource === 'unavailable' && <small>Não foi possível consultar o armazenamento seguro agora. A automação não usará uma chave de ambiente como alternativa até o Vault responder novamente.</small>}
-                    {automationForm.agentProvider === 'openai-compatible' && (
-                      <>
-                        <label htmlFor="whatsapp-agent-base-url">Endereço da API</label>
-                        <input
-                          id="whatsapp-agent-base-url"
-                          type="url"
-                          value={agentBaseUrl}
-                          maxLength={512}
-                          autoComplete="url"
-                          disabled={agentProviderBusy}
-                          onChange={(event) => setAgentBaseUrl(event.target.value)}
-                          placeholder="https://api.openai.com/v1"
-                        />
-                      </>
-                    )}
-                    <label htmlFor="whatsapp-agent-api-key">Chave da API</label>
-                    <input
-                      id="whatsapp-agent-api-key"
-                      type="password"
-                      value={agentApiKey}
-                      maxLength={4096}
-                      autoComplete="new-password"
-                      spellCheck={false}
-                      disabled={agentProviderBusy}
-                      onChange={(event) => setAgentApiKey(event.target.value)}
-                      placeholder={digiBuscaAgentProviderSource === 'server' ? 'A chave existente está na VPS; migre-a ou informe outra' : digiBuscaAgentProviderConfigured ? 'Cole uma nova chave para atualizar a conexão' : 'Cole a chave de API do provedor'}
-                    />
-                    <small>A chave é enviada somente ao backend e guardada criptografada no Supabase Vault. Ela nunca é devolvida ao navegador.</small>
-                    <div className="whatsapp-provider-actions">
-                      <button className="secondary-button" type="button" onClick={() => void connectAiProvider()} disabled={agentProviderBusy || !agentApiKey.trim()}>
-                        {agentProviderBusy ? 'Validando conexão…' : 'Conectar e carregar modelos'}
-                      </button>
-                      {digiBuscaAgentProviderSource === 'server' && (
-                        <button className="secondary-button" type="button" onClick={() => void migrateAiProvider()} disabled={agentProviderBusy}>
-                          {agentProviderBusy ? 'Salvando conexão…' : 'Usar conexão atual no painel'}
-                        </button>
-                      )}
-                      {digiBuscaAgentProviderConfigured && (
-                        <button className="secondary-button" type="button" onClick={() => void disconnectAiProvider()} disabled={agentProviderBusy}>
-                          Desconectar
-                        </button>
-                      )}
-                    </div>
-                    {agentProviderError && <small role="alert" className="whatsapp-provider-feedback is-error">{agentProviderError}</small>}
-                    {agentProviderNotice && <small role="status" className="whatsapp-provider-feedback">{agentProviderNotice}</small>}
-                    <label htmlFor="whatsapp-agent-model">Modelo</label>
-                    <AppSelect
-                      id="whatsapp-agent-model"
-                      value={automationForm.agentModel}
-                      ariaLabel="Modelo de IA"
-                      options={agentModelOptions}
-                      disabled={agentProviderBusy || !digiBuscaAgentProviderConfigured || agentModelsState === 'loading' || agentModelChoices.length === 0}
-                      placeholder={agentModelsState === 'loading' ? 'Carregando modelos…' : 'Escolha um modelo'}
-                      onValueChange={(value) => setAutomationForm((current) => ({ ...current, agentModel: value, contentApproved: false, automationEnabled: false }))}
-                    />
-                    {agentModelsState === 'loading' && <small>Consultando os modelos disponíveis na API do provedor…</small>}
-                    {agentModelsState === 'error' && <small>{agentModelsError}</small>}
-                    {agentModelsState === 'ready' && digiBuscaAgentProviderConfigured && agentModelChoices.length > 0 && (
-                      <small>A lista é consultada pelo backend. A chave da API nunca é devolvida ao navegador.</small>
-                    )}
-                    {agentModelChoices.length > 0 && !selectedAgentModelAvailable && automationForm.agentModel && (
-                      <small>O modelo salvo não aparece no catálogo atual. Escolha um modelo disponível antes de ativar.</small>
-                    )}
-                    {!status?.digiBuscaAgentStorageReady && <small>Aplique <code>019_digibot_agent_runtime.sql</code> para salvar qualificações do projeto.</small>}
-                    {!status?.digiBuscaAgentRuntimeEnabled && <small>O runtime está desligado no servidor. Configure <code>WHATSAPP_DIGIBOT_AGENT_RUNTIME_ENABLED=true</code> depois de revisar a configuração.</small>}
-                    {!digiBuscaAgentProviderConfigured && <small>Conecte a API acima para carregar os modelos disponíveis.</small>}
-                  </div>
-                )}
-                {automationForm.responseMode === 'openbot' && (
-                  <div className="whatsapp-form-field is-wide">
-                    <label htmlFor="whatsapp-openbot-agent-id">Agent ID dedicado Cristhian</label>
-                    <input
-                      id="whatsapp-openbot-agent-id"
-                      value={automationForm.openBotAgentId}
-                      maxLength={128}
-                      autoComplete="off"
-                      onChange={(event) => {
-                        setAutomationForm((current) => ({ ...current, openBotAgentId: event.target.value.trim(), contentApproved: false, automationEnabled: false }))
-                        setOpenBotAgentStatus(null)
-                      }}
-                      placeholder="ID fixo do agente autorizado"
-                    />
-                    <button className="secondary-button" type="button" onClick={() => void checkOpenBotAgent()} disabled={openBotAgentCheckBusy || !automationForm.openBotAgentId.trim()}>
-                      {openBotAgentCheckBusy ? 'Verificando…' : 'Verificar agente'}
-                    </button>
-                    {openBotAgentStatus && <small role="status">{openBotAgentStatus.connected ? `Conectado: ${openBotAgentStatus.agentName ?? 'agente sem nome'}` : 'Agente não conectado ou fora da allowlist da bridge.'}</small>}
-                    {!status?.openBotReplyRuntimeEnabled && <small>Indisponível por padrão. Exige bridge privada local, agente allowlisted e confirmação operacional de isolamento.</small>}
-                    <small>A API não comprova as ferramentas, memória persistente ou arquivos acessíveis ao agente. Configure-o sem ferramentas de Evolution, WhatsApp, prospecção ou envio e não monte credenciais do backend no serviço OpenBot.</small>
-                  </div>
-                )}
                 <label className="whatsapp-form-field">
                   <span>Nome do negócio</span>
                   <input value={automationForm.businessName} maxLength={120} onChange={(event) => updateAutomationContent('businessName', event.target.value)} placeholder="Nome que a pessoa reconhece" />
@@ -1833,44 +1402,32 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
                 </label>
                 <label className="whatsapp-check-row">
                   <input type="checkbox" checked={automationForm.contentApproved} onChange={(event) => setAutomationForm((current) => ({ ...current, contentApproved: event.target.checked, automationEnabled: event.target.checked && current.channelApproved ? current.automationEnabled : false }))} />
-                  <span>{automationForm.responseMode === 'handoff_only'
-                    ? 'Aprovo a pausa da automação e o aviso interno de atendimento humano pendente.'
-                    : automationForm.responseMode === 'openbot'
-                      ? 'Aprovo o envio dos fatos e do histórico recente sanitizado ao agente OpenBot dedicado para redigir respostas.'
-                      : automationForm.responseMode === 'openclaw'
-                        ? 'Aprovo o uso do OpenClaw como agente principal deste número e a sincronização das mensagens com o DigiBusca.'
-                      : automationForm.responseMode === 'digibot_agent'
-                        ? 'Aprovo o envio do histórico recente sanitizado ao agente Cristhian do DigiBusca e o registro das informações de projeto declaradas pelo lead.'
-                        : 'Aprovo os fatos acima e o envio das mensagens recentes ao Gemini para preparar respostas.'}</span>
+                  <span>{automationForm.responseMode === 'openclaw'
+                    ? 'Aprovo o uso do OpenClaw como agente deste número e a sincronização das mensagens com o DigiBusca.'
+                    : 'Aprovo a pausa da automação e o encaminhamento interno para atendimento humano.'}</span>
                 </label>
                 <label className="whatsapp-check-row is-enable">
                   <input
                     type="checkbox"
                     checked={automationForm.automationEnabled}
-                    disabled={!selectedAutomationRuntimeEnabled || !automationForm.channelApproved || !automationForm.contentApproved || (automationForm.responseMode === 'openbot' && !openBotCanEnable) || (automationForm.responseMode === 'digibot_agent' && !digiBuscaAgentCanEnable) || (automationForm.responseMode === 'openclaw' && !automationForm.automationEnabled && !openClawSessionCanActivate) || (automationForm.responseMode === 'openclaw' && (!status?.openClawMcpConfigured || !status?.openClawBridgeConfigured || !status?.openClawGatewayReady || !status?.openClawStorageReady || !openClawConnectionRegistered)) || (automationProfileSaved && (automationPersistedResponseMode !== automationForm.responseMode || automationPersistedOpenBotAgentId !== automationForm.openBotAgentId || automationPersistedAgentProvider !== automationForm.agentProvider || automationPersistedAgentModel !== automationForm.agentModel))}
+                    disabled={!selectedAutomationRuntimeEnabled || !automationForm.channelApproved || !automationForm.contentApproved || (automationForm.responseMode === 'openclaw' && !automationForm.automationEnabled && !openClawSessionCanActivate) || (automationForm.responseMode === 'openclaw' && (!status?.openClawMcpConfigured || !status?.openClawBridgeConfigured || !status?.openClawGatewayReady || !status?.openClawStorageReady || !openClawConnectionRegistered))}
                     onChange={(event) => setAutomationForm((current) => ({ ...current, automationEnabled: event.target.checked }))}
                   />
                   <span>Ativar respostas automáticas após salvar as aprovações.</span>
                 </label>
               </div>
-              {automationPersistedEnabled && (automationPersistedResponseMode !== automationForm.responseMode || automationPersistedOpenBotAgentId !== automationForm.openBotAgentId || automationPersistedAgentProvider !== automationForm.agentProvider || automationPersistedAgentModel !== automationForm.agentModel) && (
+              {automationPersistedEnabled && automationPersistedResponseMode !== automationForm.responseMode && (
                 <p className="whatsapp-connect-state is-pending" role="alert">
-                  A mudança de modo ou agente está somente no rascunho. Salvar pausa as respostas e exige nova aprovação do conteúdo.
+                  A mudança de modo está somente no rascunho. Salvar pausa as respostas e exige nova aprovação do conteúdo.
                 </p>
               )}
-              <p className="whatsapp-automation-privacy">{automationForm.responseMode === 'handoff_only'
-                ? 'Neste modo, o bot não usa um provedor de IA. Quando uma conversa precisar de atendimento humano, ela pausa e fica marcada na caixa de entrada para você responder pelo WhatsApp conectado; o lead não recebe um aviso de transferência.'
-                : automationForm.responseMode === 'openbot'
-                  ? 'No modo OpenBot, só o agente dedicado recebe o histórico recente sanitizado. As conversas são processadas uma por vez para o agente; contexto não confirmado como isolado mantém o runtime desativado. Opt-out, pedidos humanos, conteúdo, consentimento e envio continuam sob controle do backend.'
-                  : automationForm.responseMode === 'openclaw'
-                    ? 'O OpenClaw atende diretamente pelo WhatsApp Web e usa ferramentas MCP privadas do DigiBusca para buscar leads, atualizar o CRM e operar a fila. O runtime só é ativado com canal e conteúdo aprovados; autorização do titular, consentimento informado pelo contato e descadastro ficam registrados separadamente.'
-                  : automationForm.responseMode === 'digibot_agent'
-                    ? 'O runtime DigiBusca usa o provedor conectado neste painel. Ferramentas são limitadas a registrar qualificações verificáveis com citações do lead (por até 90 dias) e sinalizar atendimento humano; o agente não envia mensagens nem chama serviços externos diretamente. O backend continua validando consentimento, descadastro, janela de 24 horas e envio pela Evolution.'
-                    : 'No modo Gemini, o histórico recente é enviado ao modelo para preparar respostas. Pedidos para falar com uma pessoa, condições comerciais não aprovadas e assuntos sensíveis pausam a automação e ficam marcados na caixa de entrada, sem aviso de transferência ao lead.'}</p>
+              <p className="whatsapp-automation-privacy">{automationForm.responseMode === 'openclaw'
+                ? 'O OpenClaw atende pelo WhatsApp Web. O DigiBusca aplica aprovações, registra consentimento e descadastro, e mantém o histórico e a fila sincronizados.'
+                : 'Neste modo, não há respostas automáticas. As conversas ficam disponíveis para atendimento humano no WhatsApp conectado.'}</p>
               {automationError && <p className="whatsapp-connect-state is-error" role="alert">{automationError}</p>}
               {automationNotice && <p className="whatsapp-connect-state is-ready" role="status">{automationNotice}</p>}
               <div className="whatsapp-automation-actions">
-                <button className="secondary-button" type="button" onClick={() => void saveAutomationSettings()} disabled={automationBusy || !automationPhoneNumberId || automationState === 'loading' || status?.automationStorageReady !== true || (automationForm.responseMode === 'digibot_agent' && !automationForm.agentModel) || (automationForm.automationEnabled && (!selectedAutomationRuntimeEnabled || !automationForm.channelApproved || !automationForm.contentApproved || !automationForm.businessName.trim() || !automationForm.senderIdentity.trim() || !automationForm.serviceSummary.trim() || !automationForm.escalationContact.trim() || (automationForm.responseMode === 'openbot' && !openBotCanEnable) || (automationForm.responseMode === 'digibot_agent' && !digiBuscaAgentCanEnable) || (automationForm.responseMode === 'openclaw' && (!openClawSessionCanActivate && !automationPersistedEnabled || !status?.openClawMcpConfigured || !status?.openClawBridgeConfigured || !status?.openClawGatewayReady || !status?.openClawStorageReady || !openClawConnectionRegistered))))}>
+                <button className="secondary-button" type="button" onClick={() => void saveAutomationSettings()} disabled={automationBusy || !automationPhoneNumberId || automationState === 'loading' || status?.automationStorageReady !== true || (automationForm.automationEnabled && (!selectedAutomationRuntimeEnabled || !automationForm.channelApproved || !automationForm.contentApproved || !automationForm.businessName.trim() || !automationForm.senderIdentity.trim() || !automationForm.serviceSummary.trim() || !automationForm.escalationContact.trim() || (automationForm.responseMode === 'openclaw' && (!openClawSessionCanActivate && !automationPersistedEnabled || !status?.openClawMcpConfigured || !status?.openClawBridgeConfigured || !status?.openClawGatewayReady || !status?.openClawStorageReady || !openClawConnectionRegistered))))}>
                   <ShieldCheck size={15} />
                   {automationBusy ? 'Salvando…' : 'Salvar regras'}
                 </button>

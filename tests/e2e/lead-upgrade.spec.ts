@@ -41,19 +41,12 @@ async function mountWorkflow(page: Page, view: 'assistant' | 'portfolio' | 'sear
         })
       }
       export async function getSavedLeads() { return window.fixtureLeads }
-      export async function getCachedAiOutreach() { return undefined }
-      export async function getOpenBotAgents() { return [] }
-      export async function generateAiOutreach(input) {
+      export async function getCachedOpenClawOutreach() { return undefined }
+      export async function generateOpenClawOutreach(input) {
         window.lastGenerationInput = input;
         const { buildOutreachContext, createSafeOutreachTemplate } = await import('/@fs${projectRoot}/backend/src/domain/outreachPipeline.ts');
         const context = buildOutreachContext(input);
-        return { ...createSafeOutreachTemplate(context), analysis: context.leadAnalysis, generationSource: 'ai' }
-      }
-      export async function generateOpenBotOutreach(input) {
-        window.lastGenerationInput = input;
-        const { buildOutreachContext, createSafeOutreachTemplate } = await import('/@fs${projectRoot}/backend/src/domain/outreachPipeline.ts');
-        const context = buildOutreachContext(input);
-        return { ...createSafeOutreachTemplate(context), analysis: context.leadAnalysis, generationSource: 'openbot' }
+        return { ...createSafeOutreachTemplate(context), analysis: context.leadAnalysis, generationSource: 'openclaw' }
       }
       export async function searchLeads() { return { data: [{ ...window.fixtureLead, id:'lead-two', name:'Outro negócio' }], meta: { total:1 } } }
       export async function getLeadInteractions() { return [] }
@@ -71,13 +64,13 @@ test('cold chat começa curto, identifica responsável e usa resposta na IA', as
   await mountWorkflow(page, 'assistant')
   await page.getByRole('button', { name: 'Gerar abordagem', exact: true }).click()
   await selectAppOption(page, 'Saudação', 'Boa tarde')
-  await page.getByRole('button', { name: 'Usar modelo sem IA' }).click()
+  await page.getByRole('button', { name: 'Usar modelo seguro' }).click()
   await expect(page.locator('.ai-outreach-results')).toContainText('Você cuida da presença digital da empresa?')
   await selectAppOption(page, 'Etapa da conversa', 'Identificar responsável')
   await page.getByLabel('Nome de quem atende').fill('Guilherme, da DigiUP')
   await page.getByLabel('O que a pessoa respondeu?').fill('Boa tarde, tudo sim! Sou eu quem cuido da presença digital.')
-  await page.getByRole('button', { name: 'Gerar com IA', exact: true }).click()
-  await expect(page.getByText('Gerada com IA', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Gerar com OpenClaw', exact: true }).click()
+  await expect(page.getByText('Gerada pelo OpenClaw', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => (window as any).lastGenerationInput.lastReply)).toBe('Boa tarde, tudo sim! Sou eu quem cuido da presença digital.')
   await page.screenshot({ path: testInfo.outputPath('assistant.png'), fullPage: true })
   await page.getByRole('button', { name: 'Usar na abordagem' }).click()

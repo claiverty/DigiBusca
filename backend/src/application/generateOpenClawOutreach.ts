@@ -3,13 +3,13 @@ import { parseGeneratedOutreachCopy } from '../contracts/aiOutreach.js'
 import { buildOutreachContext, validateGeneratedOutreach } from '../domain/outreachPipeline.js'
 import { normalizeWhatsAppReplyText } from '../domain/whatsappTextStyle.js'
 
-export class OpenBotOutreachResponseError extends Error {
+export class OpenClawOutreachResponseError extends Error {
   constructor(message: string, readonly status = 502) {
     super(message)
   }
 }
 
-export function buildOpenBotOutreachPrompt(input: GenerateOutreachInput): string {
+export function buildOpenClawOutreachPrompt(input: GenerateOutreachInput): string {
   const context = buildOutreachContext(input)
   const facts = {
     empresa: context.leadData.companyName,
@@ -51,7 +51,7 @@ function parseAgentAnswer(answer: string): GeneratedOutreachCopy | undefined {
   return parseGeneratedOutreachCopy(parsed)
 }
 
-export function validateOpenBotOutreachAnswer(
+export function validateOpenClawOutreachAnswer(
   answer: string | null,
   input: GenerateOutreachInput,
 ): GeneratedOutreach {
@@ -62,19 +62,19 @@ export function validateOpenBotOutreachAnswer(
     followUpMessage: normalizeWhatsAppReplyText(parsedCopy.followUpMessage),
   } : undefined
   if (!copy) {
-    throw new OpenBotOutreachResponseError('O agente não retornou os três textos no formato esperado. Ajuste as instruções do DigiProspector no OpenBot e tente novamente.')
+    throw new OpenClawOutreachResponseError('O OpenClaw não retornou os três textos no formato esperado. Tente novamente ou use o modelo seguro.')
   }
 
   const context = buildOutreachContext(input)
   const validationIssues = validateGeneratedOutreach(copy, context)
   if (validationIssues.length > 0) {
-    throw new OpenBotOutreachResponseError('O rascunho do agente não passou pelas validações de conteúdo. Você pode tentar novamente ou usar o modelo seguro.')
+    throw new OpenClawOutreachResponseError('O rascunho do OpenClaw não passou pelas validações de conteúdo. Você pode tentar novamente ou usar o modelo seguro.')
   }
 
   return {
     ...copy,
     stage: context.conversation.stage,
     analysis: context.leadAnalysis,
-    generationSource: 'openbot',
+    generationSource: 'openclaw',
   }
 }

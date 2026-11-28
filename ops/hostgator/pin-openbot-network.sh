@@ -16,12 +16,10 @@ if [ "$(docker network inspect openbot --format '{{.Driver}}|{{(index .IPAM.Conf
   exit 1
 fi
 
-for file in openbot-ops.network.compose.yaml openbot-whatsapp-network.compose.yaml; do
-  if [ ! -f "$source_dir/$file" ]; then
-    echo "Required network override is missing: $source_dir/$file" >&2
-    exit 1
-  fi
-done
+if [ ! -f "$source_dir/openbot-ops.network.compose.yaml" ]; then
+  echo "Required OpenBot Ops network override is missing." >&2
+  exit 1
+fi
 
 python3 - "$manager" "$backup" <<'PY'
 from pathlib import Path
@@ -31,35 +29,50 @@ path = Path(sys.argv[1])
 backup = Path(sys.argv[2])
 source = path.read_text()
 ops_marker = 'files+=(--file "$HERE/digibot-ops.network.compose.yaml")'
-whatsapp_marker = 'files+=(--file "$HERE/digibot-whatsapp.network.compose.yaml")'
-ops_present = ops_marker in source
-whatsapp_present = whatsapp_marker in source
-if ops_present != whatsapp_present:
-    raise SystemExit("Only one static-network override is installed; inspect the manager before changing it.")
-if ops_present and whatsapp_present:
-    raise SystemExit(0)
+retired_whatsapp_blocks = (
+    '  elif [ "$name" = "digibot-whatsapp" ]; then\n'
+    '    files+=(--file "$HERE/digibot-whatsapp.network.compose.yaml")\n',
+    '  if [ "$name" = "digibot-whatsapp" ]; then\n'
+    '    files+=(--file "$HERE/digibot-whatsapp.network.compose.yaml")\n'
+    '  fi\n',
+    '  elif [ "$name" = "digibot-whatsapp" ]; then\n'
+    '    files+=(--file "$HERE/digibot-whatsapp.compose.yaml")\n',
+    '  if [ "$name" = "digibot-whatsapp" ]; then\n'
+    '    files+=(--file "$HERE/digibot-whatsapp.compose.yaml")\n'
+    '  fi\n',
+)
+if any(source.count(block) > 1 for block in retired_whatsapp_blocks):
+    raise SystemExit("Multiple retired WhatsApp selectors found; inspect the manager before changing it.")
 
 needle = '  local files=(--file "$COMPOSE")\n'
 if source.count(needle) != 1:
     raise SystemExit("Could not safely locate the OpenBot Compose selector; no manager changes were made.")
+
+updated = source
+for block in retired_whatsapp_blocks:
+    updated = updated.replace(block, '', 1)
+if ops_marker not in updated:
+    updated = updated.replace(
+        needle,
+        needle +
+        '  if [ "$name" = "digibot-ops" ]; then\n'
+        '    files+=(--file "$HERE/digibot-ops.network.compose.yaml")\n'
+        '  fi\n',
+        1,
+    )
+if updated == source:
+    raise SystemExit(0)
 
 if not backup.exists():
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.write_bytes(path.read_bytes())
     backup.chmod(0o600)
 
-replacement = needle + \
-    '  if [ "$name" = "digibot-ops" ]; then\n' \
-    '    files+=(--file "$HERE/digibot-ops.network.compose.yaml")\n' \
-    '  elif [ "$name" = "digibot-whatsapp" ]; then\n' \
-    '    files+=(--file "$HERE/digibot-whatsapp.network.compose.yaml")\n' \
-    '  fi\n'
-path.write_text(source.replace(needle, replacement, 1))
+path.write_text(updated)
 path.chmod(0o755)
 PY
 
 install -m 0644 "$source_dir/openbot-ops.network.compose.yaml" "$instance_dir/digibot-ops.network.compose.yaml"
-install -m 0644 "$source_dir/openbot-whatsapp-network.compose.yaml" "$instance_dir/digibot-whatsapp.network.compose.yaml"
 
 bash -n "$manager"
-echo "Pinned OpenBot Ops to 172.30.0.2 and WhatsApp to 172.30.0.4."
+echo "Pinned OpenBot Ops to 172.30.0.2 and removed retired WhatsApp Compose selectors."

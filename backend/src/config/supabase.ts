@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { createClient, type User } from '@supabase/supabase-js'
-import type { WhatsAppAgentProvider, WhatsAppAutomationResponseMode } from '../contracts/whatsappAutomation.js'
+import type { WhatsAppAutomationResponseMode } from '../contracts/whatsappAutomation.js'
 
 export type RuntimeEnvironment = {
   SUPABASE_URL?: string
@@ -12,19 +12,8 @@ export type RuntimeEnvironment = {
   GOOGLE_CALENDAR_CLIENT_ID?: string
   GOOGLE_CALENDAR_CLIENT_SECRET?: string
   GOOGLE_CALENDAR_REDIRECT_URI?: string
-  GEMINI_API_KEY?: string
-  ANTHROPIC_API_KEY?: string
-  OPENAI_COMPATIBLE_API_KEY?: string
-  OPENAI_COMPATIBLE_BASE_URL?: string
   WHATSAPP_INTEGRATION_ENABLED?: string
-  WHATSAPP_AUTOMATION_RUNTIME_ENABLED?: string
   WHATSAPP_PROSPECTING_RUNTIME_ENABLED?: string
-  WHATSAPP_OPENBOT_REPLY_RUNTIME_ENABLED?: string
-  WHATSAPP_OPENBOT_AGENT_SAFETY_CONFIRMED?: string
-  WHATSAPP_OPENBOT_AGENT_ID?: string
-  WHATSAPP_DIGIBOT_AGENT_RUNTIME_ENABLED?: string
-  WHATSAPP_OPENBOT_BRIDGE_URL?: string
-  WHATSAPP_OPENBOT_BRIDGE_TOKEN?: string
   WHATSAPP_OPENCLAW_RUNTIME_ENABLED?: string
   OPENCLAW_GATEWAY_HOOK_URL?: string
   OPENCLAW_GATEWAY_HOOK_TOKEN?: string
@@ -94,73 +83,6 @@ export function getGoogleCalendarOAuthStateSecret(): Buffer | undefined {
   return createHmac('sha256', serviceRoleKey).update('digibusca:google-calendar:oauth-state:v1').digest()
 }
 
-export function getGeminiApiKey() {
-  return environment().GEMINI_API_KEY
-}
-
-export type WhatsAppAgentProviderConfig = {
-  provider: WhatsAppAgentProvider
-  model: string
-  apiKey: string
-  baseUrl?: string
-}
-
-export function buildWhatsAppAgentProviderConfig(
-  provider: WhatsAppAgentProvider,
-  model: string,
-  suppliedApiKey: string,
-  suppliedBaseUrl?: string,
-  allowLocalHttp = false,
-): WhatsAppAgentProviderConfig | undefined {
-  if (!/^[A-Za-z0-9_.:/-]{1,128}$/.test(model)) return undefined
-  const apiKey = suppliedApiKey.trim()
-  if (apiKey.length < 8 || apiKey.length > 4_096) return undefined
-  if (provider === 'google') {
-    return { provider, model, apiKey }
-  }
-  if (provider === 'anthropic') {
-    return { provider, model, apiKey }
-  }
-
-  const rawBaseUrl = suppliedBaseUrl?.trim().replace(/\/+$/, '')
-  if (!rawBaseUrl || rawBaseUrl.length > 512) return undefined
-  try {
-    const url = new URL(rawBaseUrl)
-    const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
-    const localHttp = allowLocalHttp && process.env.NODE_ENV !== 'production' && url.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(host)
-    const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(':')
-    if (ipLiteral && !localHttp) return undefined
-    if ((url.protocol !== 'https:' && !localHttp) || url.username || url.password || url.search || url.hash) return undefined
-  } catch {
-    return undefined
-  }
-  return { provider, model, apiKey, baseUrl: rawBaseUrl }
-}
-
-export function getWhatsAppAgentProviderConfig(provider: WhatsAppAgentProvider, model: string): WhatsAppAgentProviderConfig | undefined {
-  const values = environment()
-  const apiKey = provider === 'google'
-    ? values.GEMINI_API_KEY
-    : provider === 'anthropic'
-      ? values.ANTHROPIC_API_KEY
-      : values.OPENAI_COMPATIBLE_API_KEY
-  const baseUrl = provider === 'openai-compatible' ? values.OPENAI_COMPATIBLE_BASE_URL : undefined
-  return apiKey ? buildWhatsAppAgentProviderConfig(provider, model, apiKey, baseUrl, true) : undefined
-}
-
-export function getWhatsAppAgentProvidersStatus() {
-  return {
-    google: Boolean(getWhatsAppAgentProviderConfig('google', 'gemini-3.8-flash')),
-    anthropic: Boolean(getWhatsAppAgentProviderConfig('anthropic', 'claude-3-5-haiku-latest')),
-    openaiCompatible: Boolean(getWhatsAppAgentProviderConfig('openai-compatible', 'gpt-4o-mini')),
-  }
-}
-
-export function isWhatsAppDigiBuscaAgentRuntimeEnabled() {
-  return isWhatsAppAutomationRuntimeEnabled() &&
-    environment().WHATSAPP_DIGIBOT_AGENT_RUNTIME_ENABLED?.trim().toLowerCase() === 'true'
-}
-
 export function getEvolutionApiConfig() {
   const values = environment()
   if (!isWhatsAppEvolutionIntegrationEnabled()) return undefined
@@ -211,13 +133,7 @@ export function getWhatsAppEvolutionSetupStatus() {
     evolutionConfigured: Boolean(config),
     webhookConfigured: Boolean(config),
     persistenceConfigured: isWhatsAppWebhookPersistenceConfigured(),
-    automationRuntimeEnabled: isWhatsAppAutomationRuntimeEnabled(),
-    digiBuscaAgentRuntimeEnabled: isWhatsAppDigiBuscaAgentRuntimeEnabled(),
-    agentProviders: getWhatsAppAgentProvidersStatus(),
     prospectingRuntimeEnabled: isWhatsAppProspectingRuntimeEnabled(),
-    openBotReplyRuntimeEnabled: isWhatsAppOpenBotReplyRuntimeEnabled(),
-    openBotBridgeConfigured: Boolean(getWhatsAppOpenBotBridgeConfig()),
-    openBotAgentSafetyConfirmed: environment().WHATSAPP_OPENBOT_AGENT_SAFETY_CONFIRMED?.trim().toLowerCase() === 'true',
     openClawRuntimeEnabled: isWhatsAppOpenClawRuntimeEnabled(),
     openClawMcpConfigured: Boolean(getOpenClawMcpConfig()),
     openClawBridgeConfigured: Boolean(getOpenClawBridgeConfig()),
@@ -229,14 +145,8 @@ export function isWhatsAppIntegrationEnabled() {
   return environment().WHATSAPP_INTEGRATION_ENABLED?.trim().toLowerCase() === 'true'
 }
 
-export function isWhatsAppAutomationRuntimeEnabled() {
-  return isWhatsAppIntegrationEnabled() && environment().WHATSAPP_AUTOMATION_RUNTIME_ENABLED?.trim().toLowerCase() === 'true'
-}
-
 export function isWhatsAppAutomationModeRuntimeEnabled(responseMode: WhatsAppAutomationResponseMode) {
-  return responseMode === 'openclaw'
-    ? isWhatsAppOpenClawRuntimeEnabled()
-    : isWhatsAppAutomationRuntimeEnabled()
+  return responseMode === 'openclaw' && isWhatsAppOpenClawRuntimeEnabled()
 }
 
 export function isWhatsAppProspectingRuntimeEnabled() {
@@ -350,46 +260,6 @@ export async function isOpenClawGatewayReady() {
 
 export function isWhatsAppOpenClawProspectingRuntimeEnabled() {
   return isWhatsAppOpenClawRuntimeEnabled() && Boolean(getOpenClawGatewayHookConfig())
-}
-
-export function getWhatsAppOpenBotBridgeConfig() {
-  const values = environment()
-  const baseUrl = values.WHATSAPP_OPENBOT_BRIDGE_URL?.trim().replace(/\/+$/, '')
-  const token = values.WHATSAPP_OPENBOT_BRIDGE_TOKEN?.trim()
-  const agentId = getConfiguredWhatsAppOpenBotAgentId()
-  if (!baseUrl || !token || !agentId || !/^[a-f0-9]{64}$/.test(token)) return undefined
-
-  try {
-    const url = new URL(baseUrl)
-    const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
-    const isLocalBridge = hostname === '127.0.0.1' && Boolean(url.port)
-    const isRemoteOpenBotBridge = hostname === '10.0.4.10' && url.port === '4181'
-    if (
-      url.protocol !== 'http:' || (!isLocalBridge && !isRemoteOpenBotBridge) ||
-      url.pathname !== '/' || url.username || url.password || url.search || url.hash
-    ) return undefined
-  } catch {
-    return undefined
-  }
-
-  return { baseUrl, token, agentId }
-}
-
-export function getConfiguredWhatsAppOpenBotAgentId() {
-  const agentId = environment().WHATSAPP_OPENBOT_AGENT_ID?.trim()
-  return agentId && !agentId.startsWith('REPLACE_') && /^[A-Za-z0-9_-]{1,128}$/.test(agentId) ? agentId : undefined
-}
-
-export function isWhatsAppOpenBotReplyRuntimeEnabled() {
-  const values = environment()
-  return isWhatsAppAutomationRuntimeEnabled() &&
-    values.WHATSAPP_OPENBOT_REPLY_RUNTIME_ENABLED?.trim().toLowerCase() === 'true' &&
-    values.WHATSAPP_OPENBOT_AGENT_SAFETY_CONFIRMED?.trim().toLowerCase() === 'true' &&
-    Boolean(getWhatsAppOpenBotBridgeConfig())
-}
-
-export function isWhatsAppOpenBotReplyRecoveryConfigured() {
-  return Boolean(getConfiguredWhatsAppOpenBotAgentId())
 }
 
 function getSupabaseConfig() {

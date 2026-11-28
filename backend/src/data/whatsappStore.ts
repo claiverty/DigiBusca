@@ -4,8 +4,6 @@ import type { WhatsAppPageOptions } from '../contracts/whatsapp.js'
 import { awaitingReplyNextAction, reviewReplyNextAction } from '../contracts/lead.js'
 import type { WhatsAppWebhookEvents } from '../application/whatsappWebhook.js'
 import type { WhatsAppAutomationProfile, WhatsAppAutomationProfileInput, WhatsAppAutomationStage } from '../contracts/whatsappAutomation.js'
-import type { WhatsAppAgentQualification } from '../integrations/whatsappDigiBuscaAgent.js'
-import { canManuallyRetryGeneration, nextGenerationRetryAttempt, type AutomationRunState } from '../application/whatsappAutomationRetry.js'
 
 type ConnectionRow = { phone_number_id: string; user_id: string }
 type BusinessContactRow = { contact_wa_id: string; contact_name: string | null; is_removed: boolean }
@@ -66,10 +64,7 @@ function mapAutomationProfile(row: Record<string, unknown>): WhatsAppAutomationP
     serviceSummary: row.service_summary as string,
     approvedFacts: row.approved_facts as string,
     escalationContact: row.escalation_contact as string,
-    responseMode: row.response_mode === 'gemini' || row.response_mode === 'openbot' || row.response_mode === 'digibot_agent' || row.response_mode === 'openclaw' ? row.response_mode : 'handoff_only',
-    openBotAgentId: typeof row.openbot_agent_id === 'string' ? row.openbot_agent_id : '',
-    agentProvider: row.agent_provider === 'anthropic' || row.agent_provider === 'openai-compatible' ? row.agent_provider : 'google',
-    agentModel: typeof row.agent_model === 'string' && row.agent_model ? row.agent_model : 'gemini-3.8-flash',
+    responseMode: row.response_mode === 'openclaw' ? 'openclaw' : 'handoff_only',
     automationEnabled: row.automation_enabled === true,
     channelApprovedAt: row.channel_approved_at as string | null,
     contentApprovedAt: row.content_approved_at as string | null,
@@ -95,55 +90,6 @@ type StatusRow = {
   occurred_at: string
 }
 
-export type WhatsAppAutomationRunRecord = {
-  id: string
-  userId: string
-  phoneNumberId: string
-  conversationId: string
-  inboundProviderMessageId: string
-  status: 'processing' | 'sent' | 'skipped' | 'needs_human' | 'failed'
-  reason: string | null
-  replyProviderMessageId: string | null
-  responseProvider: 'gemini' | 'openbot' | 'digibot_agent' | 'openclaw' | null
-  openBotAgentId: string | null
-  openBotClientMessageId: string | null
-  openBotPrompt: string | null
-  openBotRequestStartedAt: string | null
-  openBotDeliveryId: string | null
-  generatedResponse: unknown
-  generatedReplyBody: string | null
-  sendingStartedAt: string | null
-  profileUpdatedAt: string | null
-  openBotContextPreparedAt: string | null
-  openBotContextClearedAt: string | null
-}
-
-function mapAutomationRun(row: Record<string, unknown>): WhatsAppAutomationRunRecord {
-  return {
-    id: row.id as string,
-    userId: row.user_id as string,
-    phoneNumberId: row.phone_number_id as string,
-    conversationId: row.conversation_id as string,
-    inboundProviderMessageId: row.inbound_provider_message_id as string,
-    status: row.status as WhatsAppAutomationRunRecord['status'],
-    reason: row.reason as string | null,
-    replyProviderMessageId: row.reply_provider_message_id as string | null,
-    responseProvider: row.response_provider as WhatsAppAutomationRunRecord['responseProvider'],
-    openBotAgentId: row.openbot_agent_id as string | null,
-    openBotClientMessageId: row.openbot_client_message_id as string | null,
-    openBotPrompt: row.openbot_prompt as string | null,
-    openBotRequestStartedAt: row.openbot_request_started_at as string | null,
-    openBotDeliveryId: row.openbot_delivery_id as string | null,
-    generatedResponse: row.generated_response,
-    generatedReplyBody: row.generated_reply_body as string | null,
-    sendingStartedAt: row.sending_started_at as string | null,
-    profileUpdatedAt: row.profile_updated_at as string | null,
-    openBotContextPreparedAt: row.openbot_context_prepared_at as string | null,
-    openBotContextClearedAt: row.openbot_context_cleared_at as string | null,
-  }
-}
-
-const automationRunSelect = 'id, user_id, phone_number_id, conversation_id, inbound_provider_message_id, status, reason, reply_provider_message_id, response_provider, openbot_agent_id, openbot_client_message_id, openbot_prompt, openbot_request_started_at, openbot_delivery_id, generated_response, generated_reply_body, sending_started_at, profile_updated_at, openbot_context_prepared_at, openbot_context_cleared_at'
 
 function throwIfError(error: { message: string } | null, message = 'Não foi possível acessar as conversas do WhatsApp.') {
   if (error) throw new Error(message)
@@ -318,9 +264,9 @@ export class WhatsAppStore {
   async isAutomationStorageReady() {
     try {
       const admin = createWhatsAppWebhookSupabaseClient()
-      const result = await admin.from('whatsapp_automation_profiles').select('phone_number_id, response_mode, openbot_agent_id, agent_provider, agent_model').limit(0)
+      const result = await admin.from('whatsapp_automation_profiles').select('phone_number_id, response_mode').limit(0)
       if (result.error) return false
-      const runs = await admin.from('whatsapp_automation_runs').select('id, response_provider, openbot_delivery_id').limit(0)
+      const runs = await admin.from('whatsapp_automation_runs').select('id').limit(0)
       return !runs.error
     } catch {
       return false
@@ -343,16 +289,6 @@ export class WhatsAppStore {
     }
   }
 
-  async isDigiBuscaAgentStorageReady() {
-    try {
-      const admin = createWhatsAppWebhookSupabaseClient()
-      const result = await admin.from('whatsapp_agent_qualifications').select('conversation_id, fields').limit(0)
-      return !result.error
-    } catch {
-      return false
-    }
-  }
-
   async getAutomationProfile(userId: string, phoneNumberId: string) {
     const admin = createWhatsAppWebhookSupabaseClient()
     const ownership = await admin.from('whatsapp_phone_number_connections')
@@ -361,7 +297,7 @@ export class WhatsAppStore {
     if (!ownership.data) return undefined
 
     const result = await admin.from('whatsapp_automation_profiles')
-      .select('phone_number_id, business_name, sender_identity, service_summary, approved_facts, escalation_contact, response_mode, openbot_agent_id, agent_provider, agent_model, automation_enabled, channel_approved_at, content_approved_at, updated_at')
+      .select('phone_number_id, business_name, sender_identity, service_summary, approved_facts, escalation_contact, response_mode, automation_enabled, channel_approved_at, content_approved_at, updated_at')
       .eq('user_id', userId).eq('phone_number_id', phoneNumberId).maybeSingle()
     throwIfError(result.error, 'Não foi possível carregar as regras de atendimento automático.')
     return result.data ? mapAutomationProfile(result.data as Record<string, unknown>) : undefined
@@ -375,14 +311,11 @@ export class WhatsAppStore {
     if (!ownership.data) throw new Error('O número WhatsApp não está conectado a esta conta.')
 
     const existingProfile = await admin.from('whatsapp_automation_profiles')
-      .select('response_mode, openbot_agent_id, agent_provider, agent_model')
+      .select('response_mode')
       .eq('user_id', userId).eq('phone_number_id', input.phoneNumberId).maybeSingle()
     throwIfError(existingProfile.error, 'Não foi possível validar o modo de atendimento salvo.')
     const responseModeChanged = Boolean(existingProfile.data && existingProfile.data.response_mode !== input.responseMode)
-    const openBotAgentChanged = Boolean(existingProfile.data && existingProfile.data.openbot_agent_id !== input.openBotAgentId)
-    const agentProviderChanged = Boolean(existingProfile.data && existingProfile.data.agent_provider !== input.agentProvider)
-    const agentModelChanged = Boolean(existingProfile.data && existingProfile.data.agent_model !== input.agentModel)
-    const providerSettingsChanged = responseModeChanged || openBotAgentChanged || agentProviderChanged || agentModelChanged
+    const providerSettingsChanged = responseModeChanged
 
     const approvedAt = new Date().toISOString()
     const values = {
@@ -394,9 +327,6 @@ export class WhatsAppStore {
       approved_facts: input.approvedFacts,
       escalation_contact: input.escalationContact,
       response_mode: input.responseMode,
-      openbot_agent_id: input.openBotAgentId,
-      agent_provider: input.agentProvider,
-      agent_model: input.agentModel,
       automation_enabled: providerSettingsChanged ? false : input.automationEnabled,
       channel_approved_at: input.channelApproved ? approvedAt : null,
       content_approved_at: input.contentApproved && !providerSettingsChanged ? approvedAt : null,
@@ -404,21 +334,10 @@ export class WhatsAppStore {
     }
     const result = await admin.from('whatsapp_automation_profiles')
       .upsert(values, { onConflict: 'phone_number_id,user_id' })
-      .select('phone_number_id, business_name, sender_identity, service_summary, approved_facts, escalation_contact, response_mode, openbot_agent_id, agent_provider, agent_model, automation_enabled, channel_approved_at, content_approved_at, updated_at')
+      .select('phone_number_id, business_name, sender_identity, service_summary, approved_facts, escalation_contact, response_mode, automation_enabled, channel_approved_at, content_approved_at, updated_at')
       .single()
     throwIfError(result.error, 'Não foi possível salvar as regras de atendimento automático.')
     return mapAutomationProfile(result.data as Record<string, unknown>)
-  }
-
-  async pauseDigiBuscaAutomationForProviderChange(userId: string, provider: WhatsAppAutomationProfile['agentProvider']) {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_profiles')
-      .update({ automation_enabled: false, content_approved_at: null, updated_at: new Date().toISOString() })
-      .eq('user_id', userId)
-      .eq('response_mode', 'digibot_agent')
-      .eq('agent_provider', provider)
-      .select('phone_number_id')
-    throwIfError(result.error, 'Não foi possível pausar os perfis Cristhian antes de alterar a conexão de IA.')
-    return result.data?.length ?? 0
   }
 
   async setConversationAutomationPaused(userId: string, conversationId: string, paused: boolean, reason = 'manual', handoffNote?: string) {
@@ -455,27 +374,6 @@ export class WhatsAppStore {
       .select('id').maybeSingle()
     throwIfError(result.error, 'Não foi possível limpar o aviso de agendamento.')
     return Boolean(result.data)
-  }
-
-  async resumeRecoverableConversationAutomation(userId: string, conversationId: string, reason: 'assistant_closed' | 'provider_unavailable') {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const result = await admin.from('whatsapp_conversations')
-      .update({ automation_paused: false, automation_pause_reason: null })
-      .eq('id', conversationId).eq('user_id', userId)
-      .eq('automation_paused', true).eq('automation_opted_out', false)
-      .eq('automation_pause_reason', reason)
-      .select('id').maybeSingle()
-    throwIfError(result.error, 'Não foi possível retomar a conversa encerrada.')
-    return Boolean(result.data)
-  }
-
-  async pauseConversationForGenerationFailure(userId: string, conversationId: string, lastMessageAt: string) {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_conversations')
-      .update({ automation_paused: true, automation_pause_reason: 'provider_unavailable' })
-      .eq('id', conversationId).eq('user_id', userId)
-      .eq('automation_paused', false).eq('automation_opted_out', false)
-      .eq('last_message_direction', 'inbound').eq('last_message_at', lastMessageAt)
-    throwIfError(result.error, 'Não foi possível registrar a indisponibilidade do Gemini.')
   }
 
   async markConversationOptedOut(userId: string, conversationId: string) {
@@ -515,13 +413,6 @@ export class WhatsAppStore {
       .eq('contact_wa_id', contactWaId)
       .select('id')
     throwIfError(conversationsResult.error, 'Não foi possível pausar as conversas deste contato.')
-    const conversationIds = (conversationsResult.data ?? []).map((row) => row.id as string)
-    if (conversationIds.length > 0) {
-      const qualificationCleanup = await admin.from('whatsapp_agent_qualifications').delete()
-        .eq('user_id', userId).in('conversation_id', conversationIds)
-      throwIfError(qualificationCleanup.error, 'Não foi possível remover os dados de qualificação após o descadastro.')
-    }
-
     const leadsResult = await admin.from('saved_leads')
       .select('lead_id, lead_data')
       .eq('user_id', userId)
@@ -566,7 +457,7 @@ export class WhatsAppStore {
         .eq('user_id', connection.user_id).eq('phone_number_id', phoneNumberId)
         .eq('contact_wa_id', contactWaId).maybeSingle(),
       admin.from('whatsapp_automation_profiles')
-        .select('phone_number_id, business_name, sender_identity, service_summary, approved_facts, escalation_contact, response_mode, openbot_agent_id, agent_provider, agent_model, automation_enabled, channel_approved_at, content_approved_at, updated_at')
+        .select('phone_number_id, business_name, sender_identity, service_summary, approved_facts, escalation_contact, response_mode, automation_enabled, channel_approved_at, content_approved_at, updated_at')
         .eq('user_id', connection.user_id).eq('phone_number_id', phoneNumberId).maybeSingle(),
     ])
     throwIfError(conversationResult.error, 'Não foi possível carregar a conversa para responder.')
@@ -725,377 +616,6 @@ export class WhatsAppStore {
       .select('id')
     throwIfError(updated.error, 'Não foi possível registrar o resultado da resposta do Cristhian.')
     return (updated.data ?? []).length > 0
-  }
-
-  async claimAutomationRun(
-    userId: string,
-    phoneNumberId: string,
-    conversationId: string,
-    inboundProviderMessageId: string,
-    responseProvider?: 'gemini' | 'openbot' | 'digibot_agent' | 'openclaw',
-    openBotAgentId?: string,
-    profileUpdatedAt?: string,
-  ) {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const result = await admin.from('whatsapp_automation_runs').upsert({
-      user_id: userId,
-      phone_number_id: phoneNumberId,
-      conversation_id: conversationId,
-      inbound_provider_message_id: inboundProviderMessageId,
-      status: 'processing',
-      response_provider: responseProvider ?? null,
-      openbot_agent_id: responseProvider === 'openbot' ? openBotAgentId ?? null : null,
-      profile_updated_at: profileUpdatedAt ?? null,
-    }, { onConflict: 'phone_number_id,inbound_provider_message_id', ignoreDuplicates: true })
-      .select('id').maybeSingle()
-    throwIfError(result.error, 'Não foi possível reservar a resposta automática.')
-    if (result.data?.id) return { id: result.data.id as string, attempt: 1 }
-    const existing = await admin.from('whatsapp_automation_runs')
-      .select('id, status, reason, completed_at, reply_provider_message_id')
-      .eq('user_id', userId).eq('phone_number_id', phoneNumberId)
-      .eq('inbound_provider_message_id', inboundProviderMessageId).maybeSingle()
-    throwIfError(existing.error, 'Não foi possível verificar a nova tentativa de resposta.')
-    if (!existing.data) return undefined
-    const attempt = nextGenerationRetryAttempt(existing.data as AutomationRunState)
-    if (!attempt) return undefined
-    const retried = await admin.from('whatsapp_automation_runs')
-      .update({ status: 'processing', reason: null, completed_at: null })
-      .eq('id', existing.data.id).eq('status', 'failed')
-      .is('reply_provider_message_id', null)
-      .eq('reason', existing.data.reason).eq('completed_at', existing.data.completed_at)
-      .select('id').maybeSingle()
-    throwIfError(retried.error, 'Não foi possível reservar a nova tentativa de resposta.')
-    return retried.data?.id ? { id: retried.data.id as string, attempt } : undefined
-  }
-
-  async getAutomationRun(runId: string): Promise<WhatsAppAutomationRunRecord | undefined> {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .select(automationRunSelect).eq('id', runId).maybeSingle()
-    throwIfError(result.error, 'Não foi possível carregar o estado da execução WhatsApp.')
-    return result.data ? mapAutomationRun(result.data as Record<string, unknown>) : undefined
-  }
-
-  async claimOpenBotAgentLock(agentId: string, runId: string) {
-    const result = await createWhatsAppWebhookSupabaseClient()
-      .rpc('claim_whatsapp_openbot_agent_lock', { p_agent_id: agentId, p_run_id: runId })
-    throwIfError(result.error, 'Não foi possível reservar o agente OpenBot para esta conversa.')
-    return result.data === true
-  }
-
-  async releaseOpenBotAgentLock(agentId: string, runId: string) {
-    const result = await createWhatsAppWebhookSupabaseClient()
-      .rpc('release_whatsapp_openbot_agent_lock', { p_agent_id: agentId, p_run_id: runId })
-    throwIfError(result.error, 'Não foi possível liberar o agente OpenBot.')
-  }
-
-  async claimOpenBotRun(runId: string, claimId: string) {
-    const result = await createWhatsAppWebhookSupabaseClient()
-      .rpc('claim_whatsapp_openbot_run', { p_run_id: runId, p_claim_id: claimId })
-    throwIfError(result.error, 'Não foi possível reservar a retomada OpenBot.')
-    return result.data === true
-  }
-
-  async releaseOpenBotRun(runId: string, claimId: string) {
-    const result = await createWhatsAppWebhookSupabaseClient()
-      .rpc('release_whatsapp_openbot_run', { p_run_id: runId, p_claim_id: claimId })
-    throwIfError(result.error, 'Não foi possível liberar a retomada OpenBot.')
-  }
-
-  async prepareOpenBotRequest(input: {
-    runId: string
-    agentId: string
-    clientMessageId: string
-    prompt: string
-    profileUpdatedAt: string
-  }) {
-    let run = await this.getAutomationRun(input.runId)
-    if (!run || run.status !== 'processing') throw new Error('openbot_run_not_processing')
-    if (run.openBotClientMessageId) {
-      if (
-        run.responseProvider !== 'openbot' || run.openBotAgentId !== input.agentId ||
-        run.openBotClientMessageId !== input.clientMessageId || !run.openBotPrompt
-      ) throw new Error('openbot_request_conflict')
-      return run
-    }
-
-    const now = new Date().toISOString()
-    const updated = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .update({
-        response_provider: 'openbot',
-        openbot_agent_id: input.agentId,
-        openbot_client_message_id: input.clientMessageId,
-        openbot_prompt: input.prompt,
-        openbot_request_started_at: now,
-        profile_updated_at: input.profileUpdatedAt,
-        reason: 'openbot_pending',
-      })
-      .eq('id', input.runId).eq('status', 'processing').is('openbot_client_message_id', null)
-      .select(automationRunSelect).maybeSingle()
-    throwIfError(updated.error, 'Não foi possível registrar a solicitação idempotente do OpenBot.')
-    if (!updated.data) {
-      run = await this.getAutomationRun(input.runId)
-      if (
-        !run || run.responseProvider !== 'openbot' || run.openBotAgentId !== input.agentId ||
-        run.openBotClientMessageId !== input.clientMessageId || !run.openBotPrompt
-      ) throw new Error('openbot_request_conflict')
-      return run
-    }
-    return mapAutomationRun(updated.data as Record<string, unknown>)
-  }
-
-  async recordOpenBotDelivery(runId: string, deliveryId: string) {
-    const existing = await this.getAutomationRun(runId)
-    if (!existing || existing.status !== 'processing') throw new Error('openbot_run_not_processing')
-    if (existing.openBotDeliveryId) {
-      if (existing.openBotDeliveryId !== deliveryId) throw new Error('openbot_delivery_conflict')
-      return
-    }
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .update({ openbot_delivery_id: deliveryId, reason: 'openbot_pending' })
-      .eq('id', runId).eq('status', 'processing').is('openbot_delivery_id', null)
-    throwIfError(result.error, 'Não foi possível salvar o identificador da entrega OpenBot.')
-  }
-
-  async saveOpenBotGeneratedResponse(runId: string, response: unknown, replyBody: string) {
-    const existing = await this.getAutomationRun(runId)
-    if (!existing || existing.status !== 'processing') throw new Error('openbot_run_not_processing')
-    if (existing.generatedResponse !== null && existing.generatedResponse !== undefined) return
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .update({ generated_response: response, generated_reply_body: replyBody, reason: null })
-      .eq('id', runId).eq('status', 'processing').is('generated_response', null)
-    throwIfError(result.error, 'Não foi possível persistir a resposta OpenBot antes do envio.')
-  }
-
-  async markOpenBotContextCleared(runId: string) {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .update({ openbot_context_cleared_at: new Date().toISOString() })
-      .eq('id', runId).eq('status', 'processing')
-    throwIfError(result.error, 'Não foi possível registrar a limpeza do contexto OpenBot.')
-  }
-
-  async markOpenBotContextPrepared(runId: string) {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .update({ openbot_context_prepared_at: new Date().toISOString() })
-      .eq('id', runId).eq('status', 'processing')
-    throwIfError(result.error, 'Não foi possível registrar a preparação do contexto OpenBot.')
-  }
-
-  async pauseAutomationRunForHuman(runId: string, reason: string, pauseReason = 'handoff_send_failed', replyMessageId?: string) {
-    const run = await this.getAutomationRun(runId)
-    if (!run) return
-    await this.setConversationAutomationPaused(run.userId, run.conversationId, true, pauseReason)
-    await this.completeAutomationRun(runId, 'needs_human', reason, replyMessageId)
-  }
-
-  async persistGeneratedAutomationResponse(runId: string, response: unknown, replyBody: string) {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const existing = await this.getAutomationRun(runId)
-    if (!existing || existing.status !== 'processing') throw new Error('automation_run_not_processing')
-    if (existing.generatedResponse !== null && existing.generatedResponse !== undefined) return
-    const result = await admin.from('whatsapp_automation_runs')
-      .update({ generated_response: response, generated_reply_body: replyBody })
-      .eq('id', runId).eq('status', 'processing').is('generated_response', null).select('id').maybeSingle()
-    throwIfError(result.error, 'Não foi possível persistir a resposta antes do envio.')
-    if (!result.data) {
-      const current = await this.getAutomationRun(runId)
-      if (!current || current.status !== 'processing' || current.generatedReplyBody !== replyBody) {
-        throw new Error('automation_response_persist_conflict')
-      }
-    }
-  }
-
-  async updateGeneratedAutomationResponse(runId: string, response: unknown, replyBody: string) {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .update({ generated_response: response, generated_reply_body: replyBody })
-      .eq('id', runId).eq('status', 'processing')
-    throwIfError(result.error, 'Não foi possível atualizar a resposta validada antes do envio.')
-  }
-
-  async resolveUncertainAutomationDeliveries() {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const staleBefore = new Date(Date.now() - 2 * 60 * 1_000).toISOString()
-    const result = await admin.from('whatsapp_automation_runs')
-      .select('id, user_id, conversation_id')
-      .eq('status', 'processing').eq('reason', 'sending').is('reply_provider_message_id', null)
-      .or(`sending_started_at.is.null,sending_started_at.lt.${staleBefore}`)
-      .order('created_at', { ascending: true }).limit(100)
-    throwIfError(result.error, 'Não foi possível reconciliar envios WhatsApp sem confirmação.')
-    for (const row of (result.data ?? []) as Array<{ id: string; user_id: string; conversation_id: string }>) {
-      const paused = await admin.from('whatsapp_conversations')
-        .update({ automation_paused: true, automation_pause_reason: 'handoff_send_failed' })
-        .eq('user_id', row.user_id).eq('id', row.conversation_id)
-      throwIfError(paused.error, 'Não foi possível pausar uma conversa com envio incerto.')
-      const completed = await admin.from('whatsapp_automation_runs')
-        .update({ status: 'needs_human', reason: 'delivery_unconfirmed', completed_at: new Date().toISOString() })
-        .eq('id', row.id).eq('status', 'processing').eq('reason', 'sending').is('reply_provider_message_id', null)
-      throwIfError(completed.error, 'Não foi possível sinalizar um envio WhatsApp incerto para revisão humana.')
-    }
-  }
-
-  async reconcileAcceptedAutomationDeliveries() {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const result = await admin.from('whatsapp_automation_runs')
-      .select(automationRunSelect)
-      .or('and(status.eq.processing,reason.eq.delivery_accepted),and(status.eq.needs_human,reason.eq.history_sync_failed_after_send)')
-      .not('reply_provider_message_id', 'is', null)
-      .order('created_at', { ascending: true }).limit(100)
-    throwIfError(result.error, 'Não foi possível reconciliar respostas já aceitas pelo WhatsApp.')
-    for (const rawRun of (result.data ?? []) as Array<Record<string, unknown>>) {
-      const run = mapAutomationRun(rawRun)
-      const inbound = await admin.from('whatsapp_messages')
-        .select('contact_wa_id')
-        .eq('phone_number_id', run.phoneNumberId).eq('provider_message_id', run.inboundProviderMessageId)
-        .eq('direction', 'inbound').maybeSingle()
-      throwIfError(inbound.error, 'Não foi possível recuperar a conversa da resposta aceita pelo WhatsApp.')
-      if (!inbound.data?.contact_wa_id || !run.replyProviderMessageId || !run.generatedReplyBody) {
-        const paused = await admin.from('whatsapp_conversations')
-          .update({ automation_paused: true, automation_pause_reason: 'handoff_send_failed' })
-          .eq('user_id', run.userId).eq('id', run.conversationId)
-        throwIfError(paused.error, 'Não foi possível pausar uma conversa com histórico de envio incompleto.')
-        await this.completeAutomationRun(run.id, 'needs_human', 'history_sync_failed_after_send', run.replyProviderMessageId ?? undefined)
-        continue
-      }
-      const saved = await admin.from('whatsapp_messages').upsert({
-        user_id: run.userId,
-        phone_number_id: run.phoneNumberId,
-        conversation_id: run.conversationId,
-        provider_message_id: run.replyProviderMessageId,
-        contact_wa_id: inbound.data.contact_wa_id,
-        direction: 'outbound',
-        message_type: 'text',
-        body: run.generatedReplyBody,
-        source: 'live',
-        is_placeholder: false,
-        occurred_at: new Date().toISOString(),
-      }, { onConflict: 'phone_number_id,provider_message_id' })
-      throwIfError(saved.error, 'Não foi possível sincronizar o histórico de uma resposta WhatsApp aceita.')
-      const nextStage = typeof run.generatedResponse === 'object' && run.generatedResponse !== null
-        ? (run.generatedResponse as Record<string, unknown>).nextStage
-        : undefined
-      if (typeof nextStage === 'string' && validAutomationStages.includes(nextStage as WhatsAppAutomationStage)) {
-        await this.updateAutomationStage(run.conversationId, nextStage as WhatsAppAutomationStage)
-      }
-      await this.completeAutomationRun(run.id, 'sent', undefined, run.replyProviderMessageId)
-    }
-  }
-
-  async queueLatestUnansweredReply(userId: string, conversationId: string) {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const latest = await admin.from('whatsapp_messages').select('provider_message_id, direction')
-      .eq('user_id', userId).eq('conversation_id', conversationId)
-      .order('occurred_at', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()
-    throwIfError(latest.error)
-    if (!latest.data || latest.data.direction !== 'inbound') return
-    const run = await admin.from('whatsapp_automation_runs')
-      .select('id, status, reason, completed_at, reply_provider_message_id')
-      .eq('user_id', userId).eq('conversation_id', conversationId)
-      .eq('inbound_provider_message_id', latest.data.provider_message_id).maybeSingle()
-    throwIfError(run.error)
-    if (!run.data || !canManuallyRetryGeneration(run.data as AutomationRunState & { reply_provider_message_id: string | null })) return
-    let query = admin.from('whatsapp_automation_runs').update({
-      status: 'failed', reason: 'gemini_generation_requested', completed_at: new Date().toISOString(),
-    }).eq('id', run.data.id).eq('status', run.data.status).is('reply_provider_message_id', null)
-    query = run.data.reason === null ? query.is('reason', null) : query.eq('reason', run.data.reason)
-    const updated = await query.select('id').maybeSingle()
-    throwIfError(updated.error, 'Não foi possível preparar a resposta pendente para nova tentativa.')
-    return updated.data ? 'queued' : 'conflict'
-  }
-
-  async completeAutomationRun(runId: string, status: 'sent' | 'skipped' | 'needs_human' | 'failed', reason?: string, replyMessageId?: string) {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const result = await admin.from('whatsapp_automation_runs').update({
-      status,
-      reason: reason ?? null,
-      reply_provider_message_id: replyMessageId ?? null,
-      completed_at: new Date().toISOString(),
-    }).eq('id', runId)
-    throwIfError(result.error, 'Não foi possível registrar o resultado da resposta automática.')
-  }
-
-  async markAutomationRunSending(runId: string) {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .update({ reason: 'sending', sending_started_at: new Date().toISOString() }).eq('id', runId).eq('status', 'processing')
-      .is('reason', null).is('reply_provider_message_id', null).select('id').maybeSingle()
-    throwIfError(result.error, 'Não foi possível reservar o envio da resposta.')
-    if (!result.data) throw new Error('automation_send_claim_lost')
-  }
-
-  async recordAutomationReplyAccepted(runId: string, replyId: string) {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_automation_runs')
-      .update({ reply_provider_message_id: replyId, reason: 'delivery_accepted' })
-      .eq('id', runId).eq('status', 'processing')
-    throwIfError(result.error, 'Não foi possível registrar a resposta aceita pelo WhatsApp.')
-  }
-
-  async persistAutomatedReply(input: {
-    userId: string; phoneNumberId: string; conversationId: string; contactWaId: string;
-    providerMessageId: string; body: string; occurredAt: string
-  }) {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const result = await admin.from('whatsapp_messages').upsert({
-      user_id: input.userId,
-      phone_number_id: input.phoneNumberId,
-      conversation_id: input.conversationId,
-      provider_message_id: input.providerMessageId,
-      contact_wa_id: input.contactWaId,
-      direction: 'outbound',
-      message_type: 'text',
-      body: input.body,
-      source: 'live',
-      is_placeholder: false,
-      occurred_at: input.occurredAt,
-    }, { onConflict: 'phone_number_id,provider_message_id' })
-    throwIfError(result.error, 'Não foi possível salvar a resposta automática enviada.')
-  }
-
-  async updateAutomationStage(conversationId: string, stage: WhatsAppAutomationStage) {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const result = await admin.from('whatsapp_conversations').update({ automation_stage: stage }).eq('id', conversationId)
-    throwIfError(result.error, 'Não foi possível atualizar a etapa do atendimento automático.')
-  }
-
-  async saveAgentQualification(userId: string, conversationId: string, fields: WhatsAppAgentQualification) {
-    const allowedKeys = ['projectType', 'objective', 'priority', 'timeline', 'serviceInterest'] as const
-    const safeFields: WhatsAppAgentQualification = {}
-    for (const key of allowedKeys) {
-      const value = fields[key]
-      if (typeof value === 'string' && value.trim() && value.trim().length <= 180) safeFields[key] = value.trim()
-    }
-    if (Object.keys(safeFields).length === 0) return
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const conversation = await admin.from('whatsapp_conversations')
-      .select('automation_opted_out').eq('id', conversationId).eq('user_id', userId).maybeSingle()
-    throwIfError(conversation.error, 'Não foi possível validar a conversa antes de salvar a qualificação.')
-    if (!conversation.data || conversation.data.automation_opted_out === true) return
-    const result = await admin.rpc('merge_whatsapp_agent_qualification', {
-      p_user_id: userId,
-      p_conversation_id: conversationId,
-      p_fields: safeFields,
-    })
-    throwIfError(result.error, 'Não foi possível salvar os dados do projeto informados pelo lead.')
-  }
-
-  async getConversationQualification(accessToken: string, userId: string, conversationId: string): Promise<WhatsAppAgentQualification | undefined> {
-    const result = await this.userClient(accessToken).from('whatsapp_agent_qualifications')
-      .select('fields').eq('conversation_id', conversationId).eq('user_id', userId).gt('expires_at', new Date().toISOString()).maybeSingle()
-    throwIfError(result.error, 'Não foi possível carregar o resumo do projeto desta conversa.')
-    if (!result.data || typeof result.data.fields !== 'object' || result.data.fields === null || Array.isArray(result.data.fields)) return undefined
-    return result.data.fields as WhatsAppAgentQualification
-  }
-
-  async getAgentQualification(userId: string, conversationId: string): Promise<WhatsAppAgentQualification | undefined> {
-    const result = await createWhatsAppWebhookSupabaseClient().from('whatsapp_agent_qualifications')
-      .select('fields').eq('conversation_id', conversationId).eq('user_id', userId)
-      .gt('expires_at', new Date().toISOString()).maybeSingle()
-    throwIfError(result.error, 'Não foi possível carregar as informações já declaradas pelo lead.')
-    if (!result.data || typeof result.data.fields !== 'object' || result.data.fields === null || Array.isArray(result.data.fields)) return undefined
-    return result.data.fields as WhatsAppAgentQualification
-  }
-
-  async purgeExpiredAgentQualifications() {
-    const result = await createWhatsAppWebhookSupabaseClient().rpc('purge_expired_whatsapp_agent_qualifications')
-    throwIfError(result.error, 'Não foi possível remover dados de qualificação expirados.')
-    return typeof result.data === 'number' ? result.data : 0
   }
 
   async listConnections(userId: string) {
@@ -1368,101 +888,6 @@ export class WhatsAppStore {
           .in('status', ['sending', 'sent', 'unknown'])
         throwIfError(queueUpdate.error, 'Não foi possível atualizar o resultado de entrega da fila.')
       }
-    }
-  }
-
-  async listPendingLiveInboundTextEvents(limit = 50): Promise<WhatsAppWebhookEvents> {
-    const admin = createWhatsAppWebhookSupabaseClient()
-    const oldestAllowed = new Date(Date.now() - 24 * 60 * 60 * 1_000).toISOString()
-    const pendingRows: Array<{
-      phone_number_id: string
-      provider_message_id: string
-      contact_wa_id: string
-      occurred_at: string
-      message_type: string
-      body: string | null
-      source: 'live' | 'history'
-      automationRunId?: string
-    }> = []
-    const pageSize = 100
-    let offset = 0
-    while (pendingRows.length < limit) {
-      const result = await admin.from('whatsapp_messages')
-        .select('phone_number_id, provider_message_id, contact_wa_id, occurred_at, message_type, body, source')
-        .eq('direction', 'inbound')
-        .eq('message_type', 'text')
-        .eq('source', 'live')
-        .eq('is_placeholder', false)
-        .not('body', 'is', null)
-        .gte('occurred_at', oldestAllowed)
-        .order('occurred_at', { ascending: true })
-        .order('created_at', { ascending: true })
-        .range(offset, offset + pageSize - 1)
-      throwIfError(result.error, 'Não foi possível consultar as respostas recebidas para automação local.')
-      const rows = (result.data ?? []) as typeof pendingRows
-      if (rows.length === 0) break
-
-      const ids = rows.map((row) => row.provider_message_id)
-      const runs = await admin.from('whatsapp_automation_runs')
-        .select('phone_number_id, inbound_provider_message_id, status, reason, completed_at, reply_provider_message_id, response_provider')
-        .in('phone_number_id', [...new Set(rows.map((row) => row.phone_number_id))])
-        .in('inbound_provider_message_id', ids)
-      throwIfError(runs.error, 'Não foi possível verificar quais respostas já foram processadas.')
-      const processed = new Set(((runs.data ?? []) as Array<AutomationRunState & { phone_number_id: string; inbound_provider_message_id: string }>)
-        .filter((run) => !(run.status === 'processing' && (run as AutomationRunState & { response_provider?: string }).response_provider === 'openbot') && !nextGenerationRetryAttempt(run))
-        .map((run) => `${run.phone_number_id}:${run.inbound_provider_message_id}`))
-      pendingRows.push(...rows.filter((row) => !processed.has(`${row.phone_number_id}:${row.provider_message_id}`)).slice(0, limit - pendingRows.length))
-
-      offset += rows.length
-      if (rows.length < pageSize) break
-    }
-
-    const pendingRuns = await admin.from('whatsapp_automation_runs')
-      .select('id, phone_number_id, inbound_provider_message_id')
-      .eq('status', 'processing').eq('response_provider', 'openbot')
-      .order('created_at', { ascending: true }).limit(Math.min(limit, 50))
-    throwIfError(pendingRuns.error, 'Não foi possível consultar execuções OpenBot pendentes.')
-    const runRows = (pendingRuns.data ?? []) as Array<{ id: string; phone_number_id: string; inbound_provider_message_id: string }>
-    if (runRows.length > 0) {
-      const inboundRows = await admin.from('whatsapp_messages')
-        .select('phone_number_id, provider_message_id, contact_wa_id, occurred_at, message_type, body, source')
-        .in('phone_number_id', [...new Set(runRows.map((run) => run.phone_number_id))])
-        .in('provider_message_id', [...new Set(runRows.map((run) => run.inbound_provider_message_id))])
-        .eq('direction', 'inbound').eq('source', 'live').eq('message_type', 'text')
-        .eq('is_placeholder', false)
-      throwIfError(inboundRows.error, 'Não foi possível carregar as mensagens das execuções OpenBot pendentes.')
-      const byKey = new Map(runRows.map((run) => [`${run.phone_number_id}:${run.inbound_provider_message_id}`, run.id]))
-      const known = new Set(pendingRows.map((row) => `${row.phone_number_id}:${row.provider_message_id}`))
-      for (const row of (inboundRows.data ?? []) as typeof pendingRows) {
-        const key = `${row.phone_number_id}:${row.provider_message_id}`
-        const automationRunId = byKey.get(key)
-        if (!automationRunId) continue
-        const existingIndex = pendingRows.findIndex((candidate) => `${candidate.phone_number_id}:${candidate.provider_message_id}` === key)
-        if (existingIndex >= 0) {
-          pendingRows[existingIndex] = { ...pendingRows[existingIndex]!, automationRunId }
-        } else if (!known.has(key) && pendingRows.length < limit + runRows.length) {
-          pendingRows.push({ ...row, automationRunId })
-          known.add(key)
-        }
-      }
-    }
-
-    if (pendingRows.length === 0) return { messages: [], statuses: [], contacts: [] }
-
-    return {
-      messages: pendingRows.map((row) => ({
-        phoneNumberId: row.phone_number_id,
-        providerMessageId: row.provider_message_id,
-        contactWaId: row.contact_wa_id,
-        occurredAt: row.occurred_at,
-        direction: 'inbound' as const,
-        source: row.source,
-        messageType: row.message_type,
-        ...(row.automationRunId ? { automationRunId: row.automationRunId } : {}),
-        ...(row.body ? { body: row.body } : {}),
-      })),
-      statuses: [],
-      contacts: [],
     }
   }
 

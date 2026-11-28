@@ -81,9 +81,14 @@ async function mockLeadWorkflowApi(page: Page) {
     })
   })
   await page.route('**/api/ai/outreach', (route) =>
+    route.fulfill({ status: 202, json: { data: { id: 'e2e-openclaw-job' } } }),
+  )
+  await page.route('**/api/ai/outreach/e2e-openclaw-job', (route) =>
     route.fulfill({
       json: {
         data: {
+          status: 'completed',
+          result: {
           salesArgument: 'Um site próprio facilita a apresentação dos serviços.',
           whatsappMessage: 'Oi! Tudo bem?',
           followUpMessage: 'Oi, tudo bem? Podemos continuar a conversa por aqui?',
@@ -94,7 +99,8 @@ async function mockLeadWorkflowApi(page: Page) {
             confidence: 'high',
             evidence: ['Nenhum site foi informado no perfil público.'],
           },
-          generationSource: 'ai',
+          generationSource: 'openclaw',
+          },
         },
       },
     }),
@@ -217,8 +223,8 @@ test.describe('área autenticada — fluxos de negócio isolados', () => {
     await expect(page.getByLabel('Interações registradas')).toContainText('Apresentei a proposta inicial.')
 
     await page.getByRole('button', { name: 'Gerar abordagem', exact: true }).click()
-    await page.getByRole('button', { name: 'Gerar com IA', exact: true }).click()
-    await expect(page.getByText('Gerada com IA', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Gerar com OpenClaw', exact: true }).click()
+    await expect(page.getByText('Gerada pelo OpenClaw', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Usar na abordagem' }).click()
     await expect(page.getByLabel('Mensagem de abordagem')).toHaveValue(
       'Oi! Tudo bem?',

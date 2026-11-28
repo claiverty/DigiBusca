@@ -6,30 +6,23 @@ import { isGoogleApiMonthlyLimitError } from '../application/googleApiUsageLimit
 import { leadStatuses, opportunityTypes, parseBulkLeadDeleteInput, parseBulkLeadStatusUpdateInput, parseLeadSnapshot, parseWhatsAppConsentChanges, type Lead, type LeadStatus, type LeadUpdate, type OpportunityType } from '../contracts/lead.js'
 import type { CreateSaleInput, UpdateSaleInput } from '../contracts/sale.js'
 import { interactionChannels, type CreateLeadInteractionInput } from '../contracts/interaction.js'
-import { authenticateRequest, buildWhatsAppAgentProviderConfig, configureRuntimeEnvironment, getConfiguredWhatsAppOpenBotAgentId, getEvolutionApiConfig, getGeminiApiKey, getOpenClawBridgeConfig, getOpenClawGatewayHookConfig, getOpenClawMcpConfig, getWhatsAppAgentProviderConfig, getWhatsAppAgentProvidersStatus, getWhatsAppEvolutionSetupStatus, getWhatsAppOpenBotBridgeConfig, isOpenClawGatewayReady, isWhatsAppAutomationModeRuntimeEnabled, isWhatsAppDigiBuscaAgentRuntimeEnabled, isWhatsAppEvolutionIntegrationEnabled, isWhatsAppIntegrationEnabled, isWhatsAppOpenBotReplyRuntimeEnabled, isWhatsAppOpenClawRuntimeEnabled, isWhatsAppOpenClawProspectingRuntimeEnabled, isWhatsAppWebhookPersistenceConfigured, openClawBridgeAuthorizationMatches, openClawMcpAuthorizationMatches } from '../config/supabase.js'
+import { authenticateRequest, configureRuntimeEnvironment, getEvolutionApiConfig, getOpenClawBridgeConfig, getOpenClawGatewayHookConfig, getOpenClawMcpConfig, getWhatsAppEvolutionSetupStatus, isOpenClawGatewayReady, isWhatsAppAutomationModeRuntimeEnabled, isWhatsAppEvolutionIntegrationEnabled, isWhatsAppIntegrationEnabled, isWhatsAppOpenClawRuntimeEnabled, isWhatsAppOpenClawProspectingRuntimeEnabled, isWhatsAppWebhookPersistenceConfigured, openClawBridgeAuthorizationMatches, openClawMcpAuthorizationMatches } from '../config/supabase.js'
 import { SupabaseStore, WhatsAppConsentSchemaMissingError } from '../data/supabaseStore.js'
 import { listCities, listCountries, listStates } from '../integrations/locationCatalog.js'
 import { parseGenerateOutreachInput } from '../contracts/aiOutreach.js'
-import { GeminiOutreachError } from '../integrations/geminiOutreachProvider.js'
-import { generateLeadOutreach } from '../application/generateLeadOutreach.js'
 import { checkRateLimit } from './rateLimit.js'
 import { createRequestId, logError, logInfo, logWarning } from '../observability/logger.js'
 import { checkSiteHealth } from '../integrations/siteHealth.js'
-import { buildOpenBotOutreachPrompt, OpenBotOutreachResponseError, validateOpenBotOutreachAnswer } from '../application/generateOpenBotOutreach.js'
-import { getOpenBotDelivery, listOpenBotAgents, OpenBotAutomationError, sendOpenBotAgentMessage } from '../integrations/openbotAutomationApi.js'
-import { getOpenBotWhatsAppAgentStatus, OpenBotWhatsAppBridgeError } from '../integrations/openBotWhatsAppBridge.js'
 import { getWhatsAppConnections } from '../application/evolutionConnections.js'
 import { isUuid, parseWhatsAppPageOptions } from '../contracts/whatsapp.js'
-import { parseWhatsAppAutomationProfileInput, whatsappAgentProviders } from '../contracts/whatsappAutomation.js'
+import { parseWhatsAppAutomationProfileInput } from '../contracts/whatsappAutomation.js'
 import { WhatsAppConversationLeadConflictError, WhatsAppLeadNotFoundError, WhatsAppStore } from '../data/whatsappStore.js'
-import { invalidateWhatsAppAgentModelCache, listWhatsAppAgentModels, listWhatsAppAgentModelsForConfig, WhatsAppAgentModelCatalogError } from '../integrations/whatsappAgentModels.js'
-import { getDefaultWhatsAppAgentModel, getWhatsAppAgentProviderConfigForUser, getWhatsAppAgentProvidersStateForUser } from '../integrations/whatsappAgentProviderConfig.js'
-import { disableWhatsAppAiProviderCredential, saveWhatsAppAiProviderCredential, WhatsAppAiProviderCredentialStorageError } from '../data/whatsappAiProviderCredentials.js'
 import { WhatsAppProspectingError, WhatsAppProspectingStore } from '../data/whatsappProspectingStore.js'
 import { runLocalWhatsAppProspectingTick, startLocalWhatsAppProspectingScheduler } from '../application/processLocalWhatsAppProspecting.js'
 import { runWhatsAppDailyProspectingCampaign } from '../application/runWhatsAppDailyProspectingCampaign.js'
 import { authorizeOpenClawOutbound, OpenClawBridgeError, persistOpenClawInbound, persistOpenClawOutbound } from '../application/openClawWhatsAppBridge.js'
 import { handleOpenClawMcpRequest } from '../integrations/openclawMcp.js'
+import { completeOpenClawOutreachJob, getOpenClawOutreachJob, OpenClawOutreachUnavailableError, startOpenClawOutreach } from '../application/openClawOutreachJobs.js'
 import {
   completeGoogleCalendarOAuth,
   createGoogleCalendarAuthorizationUrl,
@@ -131,18 +124,6 @@ function sendRequestError(response: ServerResponse, error: unknown) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
-}
-
-function parseWhatsAppAiProviderInput(value: unknown) {
-  if (!isRecord(value) || !whatsappAgentProviders.includes(value.provider as typeof whatsappAgentProviders[number])) return undefined
-  const provider = value.provider as typeof whatsappAgentProviders[number]
-  const apiKey = typeof value.apiKey === 'string' ? value.apiKey.trim() : ''
-  const baseUrl = typeof value.baseUrl === 'string' ? value.baseUrl.trim() : undefined
-  if (apiKey.length < 8 || apiKey.length > 4_096) return undefined
-  if (provider === 'openai-compatible' && (!baseUrl || baseUrl.length > 512)) return undefined
-  if (provider !== 'openai-compatible' && baseUrl) return undefined
-  const config = buildWhatsAppAgentProviderConfig(provider, getDefaultWhatsAppAgentModel(provider), apiKey, baseUrl)
-  return config ? { provider, apiKey, baseUrl, config } : undefined
 }
 
 function isWhatsAppIntegrationPath(pathname: string) {
@@ -295,20 +276,6 @@ function parseLeadInteractionInput(value: unknown): CreateLeadInteractionInput |
   }
 }
 
-function parseOpenBotOutreachStartInput(value: unknown): { agentId: string; clientMessageId: string; input: NonNullable<ReturnType<typeof parseGenerateOutreachInput>> } | undefined {
-  if (!isRecord(value) || !isRecord(value.input)) return undefined
-  const agentId = typeof value.agentId === 'string' ? value.agentId.trim() : ''
-  const clientMessageId = typeof value.clientMessageId === 'string' ? value.clientMessageId.trim() : ''
-  const input = parseGenerateOutreachInput(value.input)
-  if (!agentId || agentId.length > 200 || !clientMessageId || clientMessageId.length > 128 || !input) return undefined
-  return { agentId, clientMessageId, input }
-}
-
-function parseOpenBotOutreachPollInput(value: unknown): NonNullable<ReturnType<typeof parseGenerateOutreachInput>> | undefined {
-  if (!isRecord(value)) return undefined
-  return parseGenerateOutreachInput(value.input)
-}
-
 function getSearchParams(request: IncomingMessage) {
   const requestUrl = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`)
   const opportunity = requestUrl.searchParams.get('opportunity')?.trim()
@@ -387,7 +354,10 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     return
   }
 
-  if (requestUrl.pathname === '/api/openclaw/inbound' || requestUrl.pathname === '/api/openclaw/outbound' || requestUrl.pathname === '/api/openclaw/authorize-outbound') {
+  if (
+    requestUrl.pathname === '/api/openclaw/inbound' || requestUrl.pathname === '/api/openclaw/outbound' ||
+    requestUrl.pathname === '/api/openclaw/authorize-outbound' || requestUrl.pathname === '/api/openclaw/outreach-result'
+  ) {
     response.setHeader('Cache-Control', 'no-store')
     if (request.method !== 'POST') {
       sendJson(response, 405, { error: 'A ponte OpenClaw aceita somente POST.' })
@@ -414,7 +384,25 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
       return
     }
     try {
-      if (requestUrl.pathname === '/api/openclaw/inbound') {
+      if (requestUrl.pathname === '/api/openclaw/outreach-result') {
+        if (
+          typeof body.requestId !== 'string' || !isUuid(body.requestId) || typeof body.success !== 'boolean' ||
+          (body.answer !== undefined && (typeof body.answer !== 'string' || body.answer.length > 8_000))
+        ) {
+          sendJson(response, 400, { error: 'O resultado do rascunho tem campos inválidos.' })
+          return
+        }
+        const accepted = completeOpenClawOutreachJob(
+          body.requestId,
+          body.success,
+          typeof body.answer === 'string' ? body.answer : undefined,
+        )
+        if (!accepted) {
+          sendJson(response, 404, { error: 'O pedido de rascunho não está mais disponível.' })
+          return
+        }
+        sendJson(response, 200, { accepted: true })
+      } else if (requestUrl.pathname === '/api/openclaw/inbound') {
         if (
           typeof body.phoneNumberId !== 'string' || typeof body.senderE164 !== 'string' ||
           typeof body.providerMessageId !== 'string' || typeof body.occurredAt !== 'string' ||
@@ -938,165 +926,6 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     return
   }
 
-  if (request.method === 'POST' && requestUrl.pathname === '/api/whatsapp/agent-providers') {
-    const rateLimit = checkRateLimit({ key: `whatsapp-agent-provider-connect:${user.id}`, limit: 5, windowMs: 60_000 })
-    if (!rateLimit.allowed) {
-      sendJson(response, 429, { error: 'Aguarde um instante antes de testar outra conexão de IA.' })
-      return
-    }
-    let body: unknown
-    try {
-      body = await readLimitedJsonBody(request, 16 * 1024)
-    } catch (error) {
-      sendJson(response, error instanceof RequestBodyTooLargeError ? 413 : 400, { error: 'Revise os dados da conexão e tente novamente.' })
-      return
-    }
-    const input = parseWhatsAppAiProviderInput(body)
-    if (!input) {
-      sendJson(response, 400, { error: 'Informe uma chave válida e, para APIs compatíveis com OpenAI, uma URL HTTPS válida.' })
-      return
-    }
-    let automationPaused = false
-    try {
-      const models = await listWhatsAppAgentModelsForConfig(input.provider, input.config)
-      automationPaused = (await new WhatsAppStore().pauseDigiBuscaAutomationForProviderChange(user.id, input.provider)) > 0
-      await saveWhatsAppAiProviderCredential({
-        userId: user.id,
-        provider: input.provider,
-        apiKey: input.apiKey,
-        baseUrl: input.baseUrl,
-      })
-      invalidateWhatsAppAgentModelCache(input.provider, user.id)
-      response.setHeader('Cache-Control', 'private, no-store')
-      sendJson(response, 200, { data: { provider: input.provider, configured: true, models } })
-    } catch (error) {
-      response.setHeader('Cache-Control', 'private, no-store')
-      if (error instanceof WhatsAppAiProviderCredentialStorageError) {
-        const message = error.reason === 'migration_missing'
-          ? 'Aplique a migration 021_whatsapp_ai_provider_connections.sql no Supabase para habilitar conexões pelo painel.'
-          : 'Não foi possível guardar a conexão protegida no Supabase.'
-        sendJson(response, 503, { error: message, automationPaused })
-        return
-      }
-      if (error instanceof WhatsAppAgentModelCatalogError) {
-        sendJson(response, 422, { error: error.reason === 'catalog_empty'
-          ? 'A API não retornou modelos compatíveis para esta conexão.'
-          : 'Não foi possível validar a chave e consultar os modelos. Confira a chave e o provedor.', automationPaused })
-        return
-      }
-      sendJson(response, 503, { error: 'Não foi possível concluir a conexão com este provedor agora.', automationPaused })
-    }
-    return
-  }
-
-  if (request.method === 'POST' && requestUrl.pathname === '/api/whatsapp/agent-providers/migrate') {
-    const provider = requestUrl.searchParams.get('provider') ?? ''
-    if (!whatsappAgentProviders.includes(provider as typeof whatsappAgentProviders[number])) {
-      sendJson(response, 400, { error: 'Selecione um provedor de IA válido.' })
-      return
-    }
-    const providerId = provider as typeof whatsappAgentProviders[number]
-    const rateLimit = checkRateLimit({ key: `whatsapp-agent-provider-migrate:${user.id}`, limit: 5, windowMs: 60_000 })
-    if (!rateLimit.allowed) {
-      sendJson(response, 429, { error: 'Aguarde um instante antes de migrar outra conexão.' })
-      return
-    }
-    const legacyConfig = getWhatsAppAgentProviderConfig(providerId, getDefaultWhatsAppAgentModel(providerId))
-    if (!legacyConfig) {
-      sendJson(response, 409, { error: 'Não há uma conexão deste provedor configurada no servidor para migrar.' })
-      return
-    }
-    let automationPaused = false
-    try {
-      const models = await listWhatsAppAgentModelsForConfig(providerId, legacyConfig)
-      automationPaused = (await new WhatsAppStore().pauseDigiBuscaAutomationForProviderChange(user.id, providerId)) > 0
-      await saveWhatsAppAiProviderCredential({
-        userId: user.id,
-        provider: providerId,
-        apiKey: legacyConfig.apiKey,
-        baseUrl: legacyConfig.baseUrl,
-      })
-      invalidateWhatsAppAgentModelCache(providerId, user.id)
-      response.setHeader('Cache-Control', 'private, no-store')
-      sendJson(response, 200, { data: { provider: providerId, configured: true, models } })
-    } catch (error) {
-      response.setHeader('Cache-Control', 'private, no-store')
-      if (error instanceof WhatsAppAiProviderCredentialStorageError) {
-        const message = error.reason === 'migration_missing'
-          ? 'Aplique a migration 021_whatsapp_ai_provider_connections.sql no Supabase para migrar conexões pelo painel.'
-          : 'Não foi possível guardar a conexão protegida no Supabase.'
-        sendJson(response, 503, { error: message, automationPaused })
-        return
-      }
-      if (error instanceof WhatsAppAgentModelCatalogError) {
-        sendJson(response, 422, { error: 'Não foi possível validar a conexão existente e consultar os modelos.', automationPaused })
-        return
-      }
-      sendJson(response, 503, { error: 'Não foi possível migrar a conexão do servidor para o painel agora.', automationPaused })
-    }
-    return
-  }
-
-  if (request.method === 'DELETE' && requestUrl.pathname === '/api/whatsapp/agent-providers') {
-    const provider = requestUrl.searchParams.get('provider') ?? ''
-    if (!whatsappAgentProviders.includes(provider as typeof whatsappAgentProviders[number])) {
-      sendJson(response, 400, { error: 'Selecione um provedor de IA válido.' })
-      return
-    }
-    const rateLimit = checkRateLimit({ key: `whatsapp-agent-provider-disconnect:${user.id}`, limit: 5, windowMs: 60_000 })
-    if (!rateLimit.allowed) {
-      sendJson(response, 429, { error: 'Aguarde um instante antes de desconectar outro provedor.' })
-      return
-    }
-    let automationPaused = false
-    try {
-      automationPaused = (await new WhatsAppStore().pauseDigiBuscaAutomationForProviderChange(user.id, provider as typeof whatsappAgentProviders[number])) > 0
-      await disableWhatsAppAiProviderCredential(user.id, provider as typeof whatsappAgentProviders[number])
-      invalidateWhatsAppAgentModelCache(provider as typeof whatsappAgentProviders[number], user.id)
-      const state = await getWhatsAppAgentProvidersStateForUser(user.id)
-      response.setHeader('Cache-Control', 'private, no-store')
-      sendJson(response, 200, { data: { agentProviders: state.configured, agentProviderSources: state.source } })
-    } catch (error) {
-      const message = error instanceof WhatsAppAiProviderCredentialStorageError && error.reason === 'migration_missing'
-        ? 'Aplique a migration 021_whatsapp_ai_provider_connections.sql no Supabase para gerenciar conexões pelo painel.'
-        : 'Não foi possível desconectar o provedor com segurança.'
-      sendJson(response, 503, { error: message, automationPaused })
-    }
-    return
-  }
-
-  if (request.method === 'GET' && requestUrl.pathname === '/api/whatsapp/agent-models') {
-    const provider = requestUrl.searchParams.get('provider') ?? ''
-    if (!whatsappAgentProviders.includes(provider as typeof whatsappAgentProviders[number])) {
-      sendJson(response, 400, { error: 'Selecione um provedor de IA válido.' })
-      return
-    }
-    const rateLimit = checkRateLimit({ key: `whatsapp-agent-models:${user.id}`, limit: 10, windowMs: 60_000 })
-    if (!rateLimit.allowed) {
-      sendJson(response, 429, { error: 'Aguarde um instante antes de atualizar a lista de modelos.' })
-      return
-    }
-    try {
-      const providerId = provider as typeof whatsappAgentProviders[number]
-      const config = await getWhatsAppAgentProviderConfigForUser(user.id, providerId, getDefaultWhatsAppAgentModel(providerId))
-      const data = await listWhatsAppAgentModels(providerId, { config, cacheScope: user.id })
-      response.setHeader('Cache-Control', 'private, no-store')
-      sendJson(response, 200, { data })
-    } catch (error) {
-      response.setHeader('Cache-Control', 'private, no-store')
-      const statusCode = error instanceof WhatsAppAgentModelCatalogError && error.reason === 'provider_not_configured' ? 409 : 503
-      const message = error instanceof WhatsAppAiProviderCredentialStorageError && error.reason === 'migration_missing'
-        ? 'Aplique a migration 021_whatsapp_ai_provider_connections.sql no Supabase para carregar conexões do painel.'
-        : error instanceof WhatsAppAgentModelCatalogError && error.reason === 'provider_not_configured'
-        ? 'Conecte a API deste provedor no painel para carregar os modelos disponíveis.'
-        : error instanceof WhatsAppAgentModelCatalogError && error.reason === 'catalog_empty'
-          ? 'Este provedor não retornou modelos compatíveis com a automação.'
-          : 'Não foi possível consultar os modelos deste provedor agora.'
-      sendJson(response, statusCode, { error: message })
-    }
-    return
-  }
-
   if (request.method === 'POST' && requestUrl.pathname === '/api/whatsapp/automation') {
     let body: unknown
     try {
@@ -1113,37 +942,6 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     if (input.automationEnabled && !isWhatsAppAutomationModeRuntimeEnabled(input.responseMode)) {
       sendJson(response, 503, { error: 'O runtime do modo selecionado está desativado no servidor.' })
       return
-    }
-    if (input.automationEnabled && input.responseMode === 'openbot') {
-      const bridge = getWhatsAppOpenBotBridgeConfig()
-      if (!isWhatsAppOpenBotReplyRuntimeEnabled() || !bridge || input.openBotAgentId !== bridge.agentId) {
-        sendJson(response, 503, { error: 'O atendimento OpenBot está indisponível até a bridge privada e o agente dedicado estarem configurados.' })
-        return
-      }
-      try {
-        const agent = await getOpenBotWhatsAppAgentStatus(input.openBotAgentId)
-        if (!agent.connected) {
-          sendJson(response, 503, { error: 'O agente OpenBot selecionado não está conectado à Local scripts API.' })
-          return
-        }
-      } catch {
-        sendJson(response, 503, { error: 'Não foi possível confirmar a conexão privada com o agente OpenBot.' })
-        return
-      }
-    }
-    if (input.automationEnabled && input.responseMode === 'digibot_agent') {
-      const agentStorageReady = await new WhatsAppStore().isDigiBuscaAgentStorageReady()
-      let providerConfig
-      try {
-        providerConfig = await getWhatsAppAgentProviderConfigForUser(user.id, input.agentProvider, input.agentModel)
-      } catch {
-        sendJson(response, 503, { error: 'Não foi possível consultar a conexão protegida da IA. Tente novamente em instantes.' })
-        return
-      }
-      if (!isWhatsAppDigiBuscaAgentRuntimeEnabled() || !providerConfig || !agentStorageReady) {
-        sendJson(response, 503, { error: 'O agente DigiBusca ainda não está pronto. Confira a migration 019, conecte uma API no painel e verifique o interruptor WHATSAPP_DIGIBOT_AGENT_RUNTIME_ENABLED no backend.' })
-        return
-      }
     }
     if (input.automationEnabled && input.responseMode === 'openclaw') {
       const config = getOpenClawMcpConfig()
@@ -1186,10 +984,6 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     const updated = await store.setConversationAutomationPaused(user.id, conversationId, paused, paused ? 'manual' : 'manual_resume')
     if (!updated) {
       sendJson(response, 404, { error: 'Conversa não encontrada.' })
-      return
-    }
-    if (!paused && await store.queueLatestUnansweredReply(user.id, conversationId) === 'conflict') {
-      sendJson(response, 409, { error: 'O atendimento mudou durante a tentativa. Atualize a conversa para conferir o estado atual.' })
       return
     }
     sendJson(response, 200, { data: { paused } })
@@ -1236,93 +1030,26 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     return
   }
 
-  const whatsappQualificationMatch = requestUrl.pathname.match(/^\/api\/whatsapp\/conversations\/([^/]+)\/qualification$/)
-  if (request.method === 'GET' && whatsappQualificationMatch) {
-    const conversationId = whatsappQualificationMatch[1]
-    if (!isUuid(conversationId)) {
-      sendJson(response, 400, { error: 'A conversa é inválida.' })
-      return
-    }
-    const data = await new WhatsAppStore().getConversationQualification(accessToken, user.id, conversationId)
-    response.setHeader('Cache-Control', 'no-store')
-    sendJson(response, 200, { data: data ?? null })
-    return
-  }
-
   if (request.method === 'GET' && requestUrl.pathname === '/api/whatsapp/status') {
-    const connectionStorageReady = await new WhatsAppStore().isEvolutionStorageReady()
-    const automationStorageReady = await new WhatsAppStore().isAutomationStorageReady()
-    const openClawStorageReady = await new WhatsAppStore().isOpenClawStorageReady()
-    const openClawGatewayReady = await isOpenClawGatewayReady()
-    const digiBuscaAgentStorageReady = await new WhatsAppStore().isDigiBuscaAgentStorageReady()
-    let agentProviders = getWhatsAppAgentProvidersStatus()
-    let agentProviderSources = {
-      google: agentProviders.google ? 'server' : 'none',
-      anthropic: agentProviders.anthropic ? 'server' : 'none',
-      openaiCompatible: agentProviders.openaiCompatible ? 'server' : 'none',
-    }
-    try {
-      const state = await getWhatsAppAgentProvidersStateForUser(user.id)
-      agentProviders = state.configured
-      agentProviderSources = state.source
-    } catch (error) {
-      if (error instanceof WhatsAppAiProviderCredentialStorageError && error.reason === 'migration_missing') {
-        // Keep legacy VPS connections visible so the panel can offer migration, but runtime reads still fail closed.
-        agentProviders = getWhatsAppAgentProvidersStatus()
-        agentProviderSources = {
-          google: agentProviders.google ? 'server' : 'none',
-          anthropic: agentProviders.anthropic ? 'server' : 'none',
-          openaiCompatible: agentProviders.openaiCompatible ? 'server' : 'none',
-        }
-      } else {
-      agentProviders = { google: false, anthropic: false, openaiCompatible: false }
-      agentProviderSources = { google: 'unavailable', anthropic: 'unavailable', openaiCompatible: 'unavailable' }
-      }
-    }
+    const store = new WhatsAppStore()
+    const [connectionStorageReady, automationStorageReady, openClawStorageReady, openClawGatewayReady] = await Promise.all([
+      store.isEvolutionStorageReady(),
+      store.isAutomationStorageReady(),
+      store.isOpenClawStorageReady(),
+      isOpenClawGatewayReady(),
+    ])
     sendJson(response, 200, { data: {
       ...getWhatsAppEvolutionSetupStatus(),
       evolutionIntegrationEnabled: false,
       evolutionConfigured: false,
       webhookConfigured: false,
       prospectingRuntimeEnabled: false,
-      automationRuntimeEnabled: false,
-      openBotReplyRuntimeEnabled: false,
-      agentProviders,
-      agentProviderSources,
       connectionStorageReady,
       automationStorageReady,
       openClawStorageReady,
       openClawGatewayReady,
       openClawSessionLiveVerified: false,
-      digiBuscaAgentStorageReady,
     } })
-    return
-  }
-
-  if (request.method === 'GET' && requestUrl.pathname === '/api/whatsapp/openbot/status') {
-    const agentId = requestUrl.searchParams.get('agentId') ?? ''
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(agentId)) {
-      sendJson(response, 400, { error: 'Informe um agent ID válido.' })
-      return
-    }
-    const bridge = getWhatsAppOpenBotBridgeConfig()
-    if (!bridge || agentId !== bridge.agentId) {
-      response.setHeader('Cache-Control', 'no-store')
-      sendJson(response, 200, { data: { agentId, agentName: null, connected: false } })
-      return
-    }
-    try {
-      const data = await getOpenBotWhatsAppAgentStatus(agentId)
-      response.setHeader('Cache-Control', 'no-store')
-      sendJson(response, 200, { data })
-    } catch (error) {
-      if (error instanceof OpenBotWhatsAppBridgeError) {
-        response.setHeader('Cache-Control', 'no-store')
-        sendJson(response, 200, { data: { agentId, agentName: null, connected: false } })
-        return
-      }
-      throw error
-    }
     return
   }
 
@@ -1333,17 +1060,19 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
   const interactionMatch = requestUrl.pathname.match(/^\/api\/leads\/([^/]+)\/interactions$/)
   const leadWhatsAppTimelineMatch = requestUrl.pathname.match(/^\/api\/leads\/([^/]+)\/whatsapp$/)
 
-  if (request.method === 'GET' && requestUrl.pathname === '/api/openbot/agents') {
-    try {
-      const dedicatedWhatsAppAgentId = getConfiguredWhatsAppOpenBotAgentId()
-      sendJson(response, 200, { data: (await listOpenBotAgents()).filter((agent) => agent.id !== dedicatedWhatsAppAgentId) })
-    } catch (error) {
-      if (error instanceof OpenBotAutomationError) {
-        sendJson(response, error.status, { error: error.message })
-        return
-      }
-      throw error
+  const outreachJobMatch = requestUrl.pathname.match(/^\/api\/ai\/outreach\/([0-9a-f-]{36})$/i)
+  if (request.method === 'GET' && outreachJobMatch) {
+    response.setHeader('Cache-Control', 'no-store')
+    if (!isUuid(outreachJobMatch[1])) {
+      sendJson(response, 400, { error: 'O identificador do rascunho é inválido.' })
+      return
     }
+    const job = getOpenClawOutreachJob(user.id, outreachJobMatch[1])
+    if (!job) {
+      sendJson(response, 404, { error: 'O pedido de rascunho expirou. Gere outro para continuar.' })
+      return
+    }
+    sendJson(response, 200, { data: job })
     return
   }
 
@@ -1448,105 +1177,6 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
       return
     }
 
-    if (requestUrl.pathname === '/api/openbot/outreach' && request.method === 'POST') {
-      let body: unknown
-      try {
-        body = await readJsonBody(request)
-      } catch {
-        sendJson(response, 400, { error: 'O corpo da requisição precisa ser um JSON válido.' })
-        return
-      }
-
-      const input = parseOpenBotOutreachStartInput(body)
-      if (!input) {
-        sendJson(response, 400, { error: 'Revise o agente e os dados da abordagem antes de continuar.' })
-        return
-      }
-
-      if (input.agentId === getConfiguredWhatsAppOpenBotAgentId()) {
-        sendJson(response, 409, { error: 'O agente dedicado ao atendimento WhatsApp não pode ser usado para rascunhos de prospecção.' })
-        return
-      }
-
-      const rateLimit = checkRateLimit({ key: `openbot-outreach:${user.id}`, limit: 8, windowMs: 60_000 })
-      if (!rateLimit.allowed) {
-        response.setHeader('Retry-After', String(rateLimit.retryAfterSeconds))
-        sendJson(response, 429, { error: 'Aguarde um instante antes de pedir outro rascunho ao OpenBot.' })
-        return
-      }
-
-      try {
-        const delivery = await sendOpenBotAgentMessage(
-          input.agentId,
-          buildOpenBotOutreachPrompt(input.input),
-          input.clientMessageId,
-        )
-        sendJson(response, 202, { data: { ...delivery, status: 'queued' } })
-      } catch (error) {
-        if (error instanceof OpenBotAutomationError) {
-          sendJson(response, error.status, { error: error.message })
-          return
-        }
-        throw error
-      }
-      return
-    }
-
-    const openBotDeliveryMatch = requestUrl.pathname.match(/^\/api\/openbot\/agents\/([^/]+)\/deliveries\/([^/]+)$/)
-    if (openBotDeliveryMatch && request.method === 'POST') {
-      let body: unknown
-      try {
-        body = await readJsonBody(request)
-      } catch {
-        sendJson(response, 400, { error: 'O corpo da requisição precisa ser um JSON válido.' })
-        return
-      }
-
-      const input = parseOpenBotOutreachPollInput(body)
-      if (!input) {
-        sendJson(response, 400, { error: 'Os dados de contexto da abordagem são inválidos.' })
-        return
-      }
-
-      let agentId: string
-      let deliveryId: string
-      try {
-        agentId = decodeURIComponent(openBotDeliveryMatch[1])
-        deliveryId = decodeURIComponent(openBotDeliveryMatch[2])
-      } catch {
-        sendJson(response, 400, { error: 'O identificador da tarefa do OpenBot é inválido.' })
-        return
-      }
-
-      if (agentId === getConfiguredWhatsAppOpenBotAgentId()) {
-        sendJson(response, 409, { error: 'O agente dedicado ao atendimento WhatsApp não pode ser usado para prospecção.' })
-        return
-      }
-
-      try {
-        const delivery = await getOpenBotDelivery(agentId, deliveryId)
-        if (delivery.status === 'failed' || delivery.status === 'interrupted' || delivery.status === 'cancelled') {
-          sendJson(response, 502, { error: 'O agente não concluiu o rascunho. Confira o estado da tarefa no OpenBot.' })
-          return
-        }
-        if (delivery.status !== 'completed') {
-          sendJson(response, 202, { data: { status: delivery.status } })
-          return
-        }
-
-        sendJson(response, 200, {
-          data: { status: 'completed', result: validateOpenBotOutreachAnswer(delivery.answer, input) },
-        })
-      } catch (error) {
-        if (error instanceof OpenBotAutomationError || error instanceof OpenBotOutreachResponseError) {
-          sendJson(response, error.status, { error: error.message })
-          return
-        }
-        throw error
-      }
-      return
-    }
-
     if (requestUrl.pathname === '/api/ai/outreach' && request.method === 'POST') {
       let body: unknown
       try {
@@ -1558,20 +1188,23 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
 
       const input = parseGenerateOutreachInput(body)
       if (!input) {
-        sendJson(response, 400, { error: 'Revise os dados da abordagem e tente novamente.' })
+        sendJson(response, 400, { error: 'Revise os dados da abordagem antes de continuar.' })
         return
       }
 
-      const apiKey = getGeminiApiKey()
-      if (!apiKey) {
-        sendJson(response, 503, { error: 'A IA ainda não está configurada.' })
+      const rateLimit = checkRateLimit({ key: `openclaw-outreach:${user.id}`, limit: 8, windowMs: 60_000 })
+      if (!rateLimit.allowed) {
+        response.setHeader('Retry-After', String(rateLimit.retryAfterSeconds))
+        sendJson(response, 429, { error: 'Aguarde um instante antes de pedir outro rascunho ao OpenClaw.' })
         return
       }
 
       try {
-        sendJson(response, 200, { data: await generateLeadOutreach(apiKey, input) })
+        const job = await startOpenClawOutreach(user.id, input)
+        response.setHeader('Cache-Control', 'no-store')
+        sendJson(response, 202, { data: job })
       } catch (error) {
-        if (error instanceof GeminiOutreachError) {
+        if (error instanceof OpenClawOutreachUnavailableError) {
           sendJson(response, error.status, { error: error.message })
           return
         }
@@ -1919,19 +1552,3 @@ const whatsappScheduler = startLocalWhatsAppProspectingScheduler()
 if (whatsappScheduler) {
   logInfo('whatsapp_local_scheduler_started', { intervalSeconds: 30 })
 }
-
-async function cleanExpiredAgentQualifications() {
-  const store = new WhatsAppStore()
-  if (!await store.isDigiBuscaAgentStorageReady()) return
-  await store.purgeExpiredAgentQualifications()
-}
-
-const agentQualificationRetentionScheduler = setInterval(() => {
-  void cleanExpiredAgentQualifications().catch(() => {
-    logWarning('whatsapp_agent_qualification_retention_failed', { reason: 'retention_cleanup_unavailable' })
-  })
-}, 24 * 60 * 60 * 1_000)
-agentQualificationRetentionScheduler.unref()
-void cleanExpiredAgentQualifications().catch(() => {
-  logWarning('whatsapp_agent_qualification_retention_failed', { reason: 'retention_cleanup_unavailable' })
-})

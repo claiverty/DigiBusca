@@ -80,15 +80,12 @@ export type GeneratedOutreach = {
   whatsappMessage: string
   followUpMessage: string
   analysis: LeadAnalysis
-  generationSource: 'ai' | 'openbot' | 'safe_template'
+  generationSource: 'openclaw' | 'safe_template'
   cacheHit?: boolean
 }
 
-export type OpenBotAgent = { id: string; name: string }
-
 const apiBaseUrl = import.meta.env.PROD ? '/api' : (import.meta.env.VITE_API_URL ?? '/api')
-const openBotApiBaseUrl = import.meta.env.PROD ? '/api' : 'http://127.0.0.1:3001/api'
-const outreachCacheVersion = 'v4-cristhian-video-flow'
+const outreachCacheVersion = 'v5-openclaw'
 const outreachCacheTtlMs = 60 * 60 * 1_000
 const maxCachedOutreaches = 50
 
@@ -124,7 +121,7 @@ function isGeneratedOutreach(value: unknown): value is GeneratedOutreach {
     typeof candidate.salesArgument === 'string' &&
     typeof candidate.analysis === 'object' &&
     candidate.analysis !== null &&
-    (candidate.generationSource === 'ai' || candidate.generationSource === 'openbot' || candidate.generationSource === 'safe_template')
+    (candidate.generationSource === 'openclaw' || candidate.generationSource === 'safe_template')
   )
 }
 
@@ -160,7 +157,7 @@ async function readOutreachCache(): Promise<{ storageKey?: string; entries: Outr
   }
 }
 
-export async function getCachedAiOutreach(
+export async function getCachedOpenClawOutreach(
   input: GenerateOutreachInput,
 ): Promise<GeneratedOutreach | undefined> {
   const { storageKey, entries } = await readOutreachCache()
@@ -175,7 +172,7 @@ export async function getCachedAiOutreach(
   return cached ? { ...cached.data, cacheHit: true } : undefined
 }
 
-async function cacheAiOutreach(input: GenerateOutreachInput, data: GeneratedOutreach) {
+async function cacheOpenClawOutreach(input: GenerateOutreachInput, data: GeneratedOutreach) {
   const { storageKey, entries } = await readOutreachCache()
   if (!storageKey) return
 
@@ -517,8 +514,8 @@ export async function deleteSale(saleId: string): Promise<void> {
   }
 }
 
-export async function generateAiOutreach(input: GenerateOutreachInput): Promise<GeneratedOutreach> {
-  const cached = await getCachedAiOutreach(input)
+export async function generateOpenClawOutreach(input: GenerateOutreachInput): Promise<GeneratedOutreach> {
+  const cached = await getCachedOpenClawOutreach(input)
   if (cached) return cached
 
   const response = await authenticatedFetch(`${apiBaseUrl}/ai/outreach`, {
@@ -532,61 +529,30 @@ export async function generateAiOutreach(input: GenerateOutreachInput): Promise<
     throw new Error(payload?.error ?? 'Não foi possível gerar a abordagem agora.')
   }
 
-  const payload = (await response.json()) as { data: GeneratedOutreach }
-  await cacheAiOutreach(input, payload.data)
-  return { ...payload.data, cacheHit: false }
-}
+  const startPayload = (await response.json()) as { data?: { id?: string } }
+  const jobId = startPayload.data?.id
+  if (!jobId) throw new Error('O OpenClaw não retornou o identificador do rascunho.')
 
-export async function getOpenBotAgents(): Promise<OpenBotAgent[]> {
-  const response = await authenticatedFetch(`${openBotApiBaseUrl}/openbot/agents`)
-  const payload = (await response.json().catch(() => null)) as { data?: OpenBotAgent[]; error?: string } | null
-  if (!response.ok || !Array.isArray(payload?.data)) {
-    throw new Error(payload?.error ?? 'Não foi possível listar os agentes do OpenBot neste computador.')
-  }
-  return payload.data.filter((agent) => typeof agent.id === 'string' && typeof agent.name === 'string')
-}
-
-export async function generateOpenBotOutreach(
-  input: GenerateOutreachInput,
-  agentId: string,
-): Promise<GeneratedOutreach> {
-  const clientMessageId = globalThis.crypto?.randomUUID?.() ?? `digibusca-${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const startResponse = await authenticatedFetch(`${openBotApiBaseUrl}/openbot/outreach`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ agentId, clientMessageId, input }),
-  })
-  const startPayload = (await startResponse.json().catch(() => null)) as {
-    data?: { agentName: string; deliveryId: string }
-    error?: string
-  } | null
-  if (!startResponse.ok || !startPayload?.data?.deliveryId) {
-    throw new Error(startPayload?.error ?? 'Não foi possível iniciar a tarefa no OpenBot.')
-  }
-
-  const deadline = Date.now() + 180_000
+  const deadline = Date.now() + 120_000
   while (Date.now() < deadline) {
-    await new Promise((resolve) => window.setTimeout(resolve, 1_500))
-    const pollResponse = await authenticatedFetch(
-      `${openBotApiBaseUrl}/openbot/agents/${encodeURIComponent(agentId)}/deliveries/${encodeURIComponent(startPayload.data.deliveryId)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input }),
-      },
-    )
+    await new Promise((resolve) => window.setTimeout(resolve, 1_200))
+    const pollResponse = await authenticatedFetch(`${apiBaseUrl}/ai/outreach/${encodeURIComponent(jobId)}`)
     const pollPayload = (await pollResponse.json().catch(() => null)) as {
-      data?: { status: string; result?: GeneratedOutreach }
+      data?: { status: string; result?: GeneratedOutreach; error?: string }
       error?: string
     } | null
-    if (pollResponse.status === 202) continue
-    if (!pollResponse.ok || !pollPayload?.data?.result) {
-      throw new Error(pollPayload?.error ?? `O agente ${startPayload.data.agentName} não concluiu o rascunho.`)
+    if (!pollResponse.ok || !pollPayload?.data) {
+      throw new Error(pollPayload?.error ?? 'Não foi possível consultar o rascunho no OpenClaw.')
     }
-    return pollPayload.data.result
+    if (pollPayload.data.status === 'processing') continue
+    if (pollPayload.data.status !== 'completed' || !pollPayload.data.result) {
+      throw new Error(pollPayload.data.error ?? 'O OpenClaw não conseguiu concluir o rascunho. Tente novamente.')
+    }
+    await cacheOpenClawOutreach(input, pollPayload.data.result)
+    return { ...pollPayload.data.result, cacheHit: false }
   }
 
-  throw new Error(`O agente ${startPayload.data.agentName} ainda está trabalhando ou aguarda uma ação no OpenBot. Confira a tarefa no OpenBot antes de iniciar outra.`)
+  throw new Error('O OpenClaw ainda está trabalhando. Tente novamente em instantes.')
 }
 
 export type { Lead }

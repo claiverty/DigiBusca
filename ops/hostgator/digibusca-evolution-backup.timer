@@ -1,5 +1,5 @@
 [Unit]
-Description=Backup diário do WhatsApp e OpenBot DigiBusca
+Description=Backup diário do WhatsApp, OpenBot Ops e OpenClaw DigiBusca
 
 [Timer]
 OnCalendar=*-*-* 06:00:00 UTC

@@ -1,7 +1,6 @@
 import { executeSearchLeads } from '../application/searchLeads.js'
-import { authenticateRequest, configureRuntimeEnvironment, getAdditionalAllowedAppOrigins, getGeminiApiKey, type RuntimeEnvironment } from '../config/supabase.js'
+import { authenticateRequest, configureRuntimeEnvironment, getAdditionalAllowedAppOrigins, type RuntimeEnvironment } from '../config/supabase.js'
 import { leadStatuses, parseBulkLeadDeleteInput, parseBulkLeadStatusUpdateInput, parseLeadSnapshot, parseWhatsAppConsentChanges, type Lead, type LeadStatus, type LeadUpdate, opportunityTypes, type OpportunityType } from '../contracts/lead.js'
-import { parseGenerateOutreachInput } from '../contracts/aiOutreach.js'
 import type { CreateSaleInput, UpdateSaleInput } from '../contracts/sale.js'
 import { interactionChannels, type CreateLeadInteractionInput } from '../contracts/interaction.js'
 import { SupabaseStore, WhatsAppConsentSchemaMissingError } from '../data/supabaseStore.js'
@@ -9,8 +8,6 @@ import { GooglePlacesProvider } from '../integrations/googlePlacesProvider.js'
 import { isGoogleApiMonthlyLimitError } from '../application/googleApiUsageLimit.js'
 import { checkRateLimit } from './rateLimit.js'
 import { getRequestId, logError, logInfo } from '../observability/logger.js'
-import { GeminiOutreachError } from '../integrations/geminiOutreachProvider.js'
-import { generateLeadOutreach } from '../application/generateLeadOutreach.js'
 import { checkSiteHealth } from '../integrations/siteHealth.js'
 import { isUuid } from '../contracts/whatsapp.js'
 
@@ -33,8 +30,8 @@ function isGoogleCalendarIntegrationPath(pathname: string) {
   return pathname === '/api/integrations/google-calendar' || pathname.startsWith('/api/integrations/google-calendar/')
 }
 
-function isOpenBotIntegrationPath(pathname: string) {
-  return pathname === '/api/openbot' || pathname.startsWith('/api/openbot/')
+function isOpenClawOutreachPath(pathname: string) {
+  return pathname === '/api/ai/outreach' || /^\/api\/ai\/outreach\/[0-9a-f-]{36}$/i.test(pathname)
 }
 
 async function proxyLocalIntegration(request: Request, backendUrlValue?: string) {
@@ -322,23 +319,6 @@ async function handleApiRequest(request: Request, scheduleBackgroundTask?: (task
       return jsonResponse(request, 200, { data: { deletedCount: deletedLeadIds.length, deletedLeadIds } })
     }
 
-    if (url.pathname === '/api/ai/outreach' && request.method === 'POST') {
-      const input = parseGenerateOutreachInput(await parseBody(request))
-      if (!input) return jsonResponse(request, 400, { error: 'Revise os dados da abordagem e tente novamente.' })
-
-      const apiKey = getGeminiApiKey()
-      if (!apiKey) return jsonResponse(request, 503, { error: 'A IA ainda não está configurada.' })
-
-      try {
-        return jsonResponse(request, 200, { data: await generateLeadOutreach(apiKey, input) })
-      } catch (error) {
-        if (error instanceof GeminiOutreachError) {
-          return jsonResponse(request, error.status, { error: error.message })
-        }
-        throw error
-      }
-    }
-
     if (url.pathname === '/api/site-health' && request.method === 'POST') {
       const body = await parseBody(request)
       const siteUrl = isRecord(body) && typeof body.url === 'string' ? body.url.trim() : ''
@@ -579,7 +559,7 @@ export default {
       }
 
       if (pathname.startsWith('/api/')) {
-        if (isWhatsAppIntegrationPath(pathname) || isGoogleCalendarIntegrationPath(pathname) || isOpenBotIntegrationPath(pathname)) {
+    if (isWhatsAppIntegrationPath(pathname) || isGoogleCalendarIntegrationPath(pathname) || isOpenClawOutreachPath(pathname)) {
           return await proxyLocalIntegration(request, environment.LOCAL_BACKEND_PROXY_URL)
         }
         return await handleApiRequest(request, (task) => context.waitUntil(task))
