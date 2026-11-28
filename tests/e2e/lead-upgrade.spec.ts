@@ -87,7 +87,7 @@ test('cold chat começa curto, identifica responsável e usa resposta na IA', as
 
 test('carteira conta todos os atrasados, filtra hoje e exporta dados atuais', async ({ page }, testInfo) => {
   await mountWorkflow(page, 'portfolio')
-  await expect(page.locator('.lead-priority-summary')).toContainText('6 atrasado(s)')
+  await expect(page.locator('.lead-priority-summary')).toContainText('6 lembrete(s) atrasado(s)')
   await page.locator('summary').click()
   await page.getByRole('button', { name: 'Hoje', exact: true }).click()
   await expect(page.locator('.saved-leads-list')).toContainText('Contato de hoje')
@@ -142,16 +142,17 @@ test('filtro que esvazia uma página mantém próxima página acessível', async
   await expect(page.getByRole('heading', { name: 'Outro negócio' })).toBeVisible()
 })
 
-test('ficha salva etapa, contato e próximo passo e limpa follow-up', async ({ page }) => {
+test('ficha salva etapa e contato; aguardar resposta remove lembrete sem enviar mensagem', async ({ page }) => {
   await mountWorkflow(page, 'detail')
   await selectAppOption(page, 'Etapa da conversa', 'Entender cenário')
   await page.getByLabel('Pessoa de contato').fill('Maria, proprietária')
   await page.getByLabel('Próximo passo').fill('Perguntar como recebe contatos')
-  await page.getByRole('button', { name: 'Retornar em 3 dia(s)', exact: true }).click()
+  await page.getByRole('button', { name: 'Lembrar em 3 dia(s)', exact: true }).click()
   await page.getByRole('button', { name: 'Salvar acompanhamento', exact: true }).click()
   expect(await page.evaluate(() => (window as any).savedChanges)).toMatchObject({ conversationStage:'Entender cenário',contactName:'Maria, proprietária',nextAction:'Perguntar como recebe contatos' })
-  await page.getByRole('button', { name: 'Limpar agendamento' }).click()
+  expect(await page.evaluate(() => (window as any).savedChanges.nextFollowUp)).toBeTruthy()
+  await page.getByRole('button', { name: 'Aguardar resposta', exact: true }).click()
   await page.getByRole('button', { name: 'Salvar acompanhamento', exact: true }).click()
-  expect(await page.evaluate(() => (window as any).savedChanges.nextFollowUp)).toBe('')
+  expect(await page.evaluate(() => (window as any).savedChanges)).toMatchObject({ nextFollowUp:'', nextAction:'Aguardar resposta espontânea.' })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
