@@ -92,7 +92,7 @@ test('carteira conta todos os atrasados, filtra hoje e exporta dados atuais', as
   await page.getByRole('button', { name: 'Hoje', exact: true }).click()
   await expect(page.locator('.saved-leads-list')).toContainText('Contato de hoje')
   await expect(page.locator('.saved-leads-list')).not.toContainText('Venda concluída')
-  await expect(page.locator('.saved-leads-list')).toContainText('Contato hoje')
+  await expect(page.locator('.saved-leads-list')).toContainText('Lembrete para hoje')
   await page.screenshot({ path: testInfo.outputPath('portfolio.png'), fullPage: true })
   const pending = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Exportar CSV' }).click()
