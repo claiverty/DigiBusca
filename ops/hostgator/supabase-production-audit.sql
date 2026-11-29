@@ -8,6 +8,29 @@ select version, name
 from supabase_migrations.schema_migrations
 order by version;
 
+-- Fontes de histórico/auditoria disponíveis no banco; isso não inclui logs da
+-- plataforma Supabase nem prova commits de transações passadas.
+select 'extension' as kind, extname as name
+from pg_extension
+where extname ~* '(audit|pgaudit|pg_stat_statements)'
+union all
+select 'event_trigger', evtname || ' : ' || evtevent
+from pg_event_trigger
+union all
+select 'audit_or_migration_table', schemaname || '.' || tablename
+from pg_tables
+where schemaname not in ('pg_catalog', 'information_schema')
+  and tablename ~* '(audit|migration|ddl|schema_history)'
+order by 1, 2;
+
+-- pg_stat_statements agrega fingerprints desde o último reset, sem resultado
+-- de commit/rollback por statement.
+select
+  current_setting('pg_stat_statements.track_utility', true) as track_utility,
+  stats_reset,
+  dealloc
+from extensions.pg_stat_statements_info;
+
 -- Tabelas públicas e proteções RLS.
 select
   n.nspname as schema_name,

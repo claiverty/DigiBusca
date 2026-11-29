@@ -110,6 +110,23 @@ das migrations 020–028 foram executadas, mas os fingerprints não comprovam po
 si só que todas as instruções de cada arquivo foram confirmadas. Por esse
 motivo, nenhuma versão nova foi acrescentada ao ledger nesta rodada.
 
+## Limites dos logs históricos
+
+O painel de Logs do projeto foi consultado em 29/11/2026. O plano Free retém
+logs por um dia; a consulta de Postgres das últimas 24 horas retornou somente
+oito mensagens de checkpoint, sem statements de migrations. A página Log
+Drains não oferece um destino de retenção no plano atual. No catálogo do banco
+há `pg_stat_statements`, mas não `pgaudit` nem uma tabela própria de auditoria
+de DDL; `auth.audit_log_entries` é a trilha do Supabase Auth. Portanto, os logs
+disponíveis não recuperam a história das migrations de novembro.
+
+O binário `supabase` também não está instalado, e não há configuração local
+`supabase/config.toml` nem arquivo de token da CLI. A consulta SQL direta
+continua sendo a fonte da lista remota. A CLI oficial descreve `migration
+repair` como uma alteração do ledger, sem executar SQL; não usar esse comando
+para preencher lacunas sem evidência da aplicação completa
+([referência oficial](https://supabase.com/docs/guides/deployment/database-migrations)).
+
 ## Critério para reparar o histórico
 
 1. Repetir o SQL de auditoria e comparar cada objeto final com a matriz acima.
