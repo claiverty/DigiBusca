@@ -65,7 +65,17 @@
   locais 011, 012, 014 e 015. As outras 24 migrations locais (001–010, 013 e
   016–028) não aparecem no ledger; isso inclui versões cuja aplicação em
   produção é relatada neste documento. A execução manual da 028 não inseriu uma
-  linha no histórico. A CLI e `supabase/config.toml` não estão disponíveis
+  linha no histórico. A auditoria de metadados também encontrou ausente a função
+  `public.reserve_google_api_usage(text)`, usada pelo backend para impor o limite
+  mensal do Google Places. Em 29/11, foi restaurada manualmente apenas a definição
+  da função e suas permissões, usando o SQL local da migration 006. Uma consulta
+  somente de leitura confirmou a função presente, execução permitida a
+  `authenticated` e negada a `anon` (`true / true / false`). A função não foi
+  chamada na validação e nenhum uso foi contabilizado. A migration 006 segue
+  ausente do ledger; essa verificação pontual não reconcilia as migrations
+  ausentes nem valida todo o esquema e o comportamento relacionado às cotas.
+  A restauração não adicionou uma linha ao histórico. A CLI e
+  `supabase/config.toml` não estão disponíveis
   neste checkout. Comparar o estado real do banco com cada migration ausente
   antes de reparar o ledger; não executar `supabase db push` nem inserir linhas
   por suposição.
