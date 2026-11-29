@@ -609,7 +609,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
         },
       })
     } catch {
-      sendJson(response, 503, { error: 'Aplique as migrations 013, 020, 022 e 024 do WhatsApp no Supabase para habilitar a fila, o chat diário, a integração OpenClaw e a conferência de contatos.' })
+      sendJson(response, 503, { error: 'Aplique as migrations de fila de prospecção, chat diário, runtime OpenClaw e revisão de contatos no Supabase.' })
     }
     return
   }
@@ -645,7 +645,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
         sendJson(response, error.status, { error: error.message })
         return
       }
-      sendJson(response, 503, { error: 'Não foi possível iniciar o chat diário. Confira se a migration 020 está aplicada no Supabase.' })
+      sendJson(response, 503, { error: 'Não foi possível iniciar o chat diário. Confira se a migration 20261120001717_whatsapp_daily_prospecting_chat.sql está aplicada no Supabase.' })
       return
     }
 
@@ -717,7 +717,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
         sendJson(response, error.status, { error: error.message })
         return
       }
-      sendJson(response, 503, { error: 'Não foi possível salvar as configurações da fila. Confira a migration 013 do WhatsApp.' })
+      sendJson(response, 503, { error: 'Não foi possível salvar as configurações da fila. Confira se a estrutura de prospecção do WhatsApp está aplicada no Supabase.' })
     }
     return
   }
@@ -751,7 +751,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
         : false
       const gatewayReady = await isOpenClawGatewayReady()
       if (!isWhatsAppOpenClawProspectingRuntimeEnabled() || config?.ownerUserId !== user.id || config.phoneNumberId !== body.phoneNumberId || !storageReady || !gatewayReady) {
-        sendJson(response, 503, { error: 'O dispatcher OpenClaw ainda não está pronto para esse número. Confira o Gateway, o webhook privado, o registro do pareamento e as migrations 022 e 024.' })
+        sendJson(response, 503, { error: 'O dispatcher OpenClaw ainda não está pronto para esse número. Confira o Gateway, o webhook privado, o registro do pareamento, o runtime OpenClaw e a revisão de contatos no Supabase.' })
         return
       }
       const data = await prospectingStore.enqueueNewLead(

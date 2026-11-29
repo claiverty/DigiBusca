@@ -10,15 +10,16 @@ estado final implantadas ou corrigidas manualmente; cada linha registra também
 o que ainda não pode ser provado. O catálogo atual não prova a ordem histórica
 nem todas as transformações de dados.
 
-Os arquivos locais usam prefixos sequenciais de três dígitos (`001`–`029`),
-mas a CLI do Supabase compara apenas o timestamp do arquivo com a versão remota.
-Os quatro registros remotos têm timestamps de 14 dígitos; mesmo quando o nome
-coincide (como `011`/`whatsapp_reply_automation`), os identificadores não
-coincidem. A documentação oficial descreve o formato `<timestamp>_<name>.sql`
-e a comparação pelos timestamps
+Os nomes locais foram normalizados para o formato `<timestamp>_<name>.sql`.
+Os timestamps foram derivados do commit que introduziu cada arquivo, convertidos
+para UTC; migrations adicionadas no mesmo commit receberam segundos consecutivos.
+As quatro versões já existentes no remoto foram preservadas exatamente. A
+renomeação não altera SQL nem comprova aplicação em produção. A CLI compara o
+timestamp do arquivo com a versão remota. A documentação oficial descreve esse
+formato e a comparação pelos timestamps
 ([referência da CLI](https://supabase.com/docs/reference/cli/supabase-migration-list)).
-Não execute `db push` neste estado: a CLI pode apresentar migrations locais já
-aplicadas como pendentes.
+Não execute `db push` enquanto as migrations ausentes não forem reconciliadas:
+a CLI pode apresentá-las como pendentes e tentar executá-las.
 
 Use `supabase-production-audit.sql` para repetir as consultas somente de
 leitura. Não execute `supabase db push` nem marque versões como aplicadas até
@@ -55,7 +56,7 @@ revisar os resultados com a migration correspondente.
 
 ## Migration 029 aplicada fora do ledger
 
-A migration `029_restrict_contact_review_trigger_function.sql` revoga
+A migration `20261129191710_restrict_contact_review_trigger_function.sql` revoga
 `EXECUTE` de `PUBLIC`, `anon` e `authenticated` na função trigger da 024. Ela
 foi aplicada manualmente no SQL Editor de produção em 29/11/2026. A consulta
 posterior confirmou `has_function_privilege = false` para `anon`,
@@ -70,9 +71,47 @@ registrar 029 isoladamente antes de concluir a reconciliação do histórico.
 2. Conferir separadamente efeitos de dados e versões intermediárias que o
    estado final já não preserva, em especial 002, as versões 016, 019, 021 e
    022, e as transformações de dados da 028.
-3. Normalizar os prefixos locais para timestamps únicos, preservando os quatro
-   timestamps já registrados no remoto e a ordem efetiva das migrations.
-4. Conferir `supabase migration list --remote` e reparar somente versões cuja
-   aplicação esteja comprovada; não reaplicar a 029, já executada manualmente.
+3. **Concluído localmente:** normalizar os 29 nomes para timestamps únicos,
+   preservar os quatro timestamps remotos e manter a ordem das migrations.
+4. Conferir `supabase migration list --remote` quando a CLI e a autenticação
+   estiverem disponíveis; reparar somente versões cuja aplicação esteja
+   comprovada. Não reaplicar a 029, já executada manualmente.
 5. Só voltar a usar `db push` depois que a listagem local/remota estiver alinhada
    e as transformações de dados sem evidência histórica tiverem sido resolvidas.
+
+## Mapeamento dos nomes normalizados
+
+Os números abaixo são os identificadores sequenciais usados antes da
+normalização e continuam sendo as referências da matriz de evidências.
+
+| ID anterior | Versão local atual | Migration |
+|---|---|---|
+| 001 | `20260904153023` | `initial_persistence` |
+| 002 | `20260904200441` | `saved_leads_place_id_only` |
+| 003 | `20260908121744` | `google_api_usage` |
+| 004 | `20260910035648` | `lead_interactions` |
+| 005 | `20260911210611` | `saved_lead_snapshot_cache` |
+| 006 | `20261001192520` | `enforce_google_api_monthly_limit` |
+| 007 | `20261013180616` | `conversation_tracking` |
+| 008 | `20261020154410` | `whatsapp_cloud_consent` |
+| 009 | `20261027205127` | `whatsapp_webhook` |
+| 010 | `20261027205128` | `whatsapp_coexistence` |
+| 011 | `20261103155207` | `whatsapp_reply_automation` |
+| 012 | `20261103155252` | `whatsapp_automation_fk_indexes` |
+| 013 | `20261107201015` | `whatsapp_prospecting_queue` |
+| 014 | `20261109160000` | `whatsapp_automation_response_mode` |
+| 015 | `20261109163130` | `whatsapp_automation_response_mode_safety_reset` |
+| 016 | `20261119161543` | `whatsapp_openbot_replies` |
+| 017 | `20261119161544` | `whatsapp_contact_opt_out_dedupe` |
+| 018 | `20261119183012` | `whatsapp_prospecting_schedule_9_to_14` |
+| 019 | `20261119221036` | `digibot_agent_runtime` |
+| 020 | `20261120001717` | `whatsapp_daily_prospecting_chat` |
+| 021 | `20261120180931` | `whatsapp_ai_provider_connections` |
+| 022 | `20261123160527` | `openclaw_cristhian_runtime` |
+| 023 | `20261124164658` | `google_calendar_meet_integration` |
+| 024 | `20261125151444` | `whatsapp_prospecting_contact_review` |
+| 025 | `20261125151445` | `idempotent_lead_follow_up` |
+| 026 | `20261125160129` | `atomic_openclaw_prospecting_settlement` |
+| 027 | `20261125170424` | `openclaw_readiness_permissions` |
+| 028 | `20261128190904` | `remove_legacy_ai_providers` |
+| 029 | `20261129191710` | `restrict_contact_review_trigger_function` |

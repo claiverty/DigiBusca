@@ -203,7 +203,7 @@ function createOpenClawMcpServer() {
         } : null,
       })
     } catch {
-      return errorResult('Não foi possível consultar o estado do DigiBusca. Confira se as migrations 022 e 024 estão aplicadas.')
+      return errorResult('Não foi possível consultar o estado do DigiBusca. Confira a estrutura do runtime OpenClaw e a revisão de contatos no Supabase.')
     }
   })
 
@@ -448,8 +448,8 @@ function createOpenClawMcpServer() {
       })
     } catch (error) {
       const message = error instanceof Error && error.message.includes('quota')
-        ? 'Não foi possível reservar a cota de busca do Google. Confira a migration 022 e o limite mensal.'
-        : 'A busca não foi concluída. Confira a chave do Google Places, a cota e a migration 022.'
+        ? 'Não foi possível reservar a cota de busca do Google. Confira a migration 20261001192520_enforce_google_api_monthly_limit.sql e o limite mensal.'
+        : 'A busca não foi concluída. Confira a chave do Google Places, a cota e a migration 20261001192520_enforce_google_api_monthly_limit.sql.'
       return errorResult(message)
     }
   })
@@ -585,7 +585,7 @@ function createOpenClawMcpServer() {
         message: followUpDate === null ? 'Lembrete removido do CRM.' : 'Lembrete salvo no CRM. Nenhuma mensagem foi enviada.',
       })
     } catch {
-      return errorResult('Não foi possível agendar o próximo contato. Confira se a migration 025 está aplicada.')
+      return errorResult('Não foi possível agendar o próximo contato. Confira se a migration 20261125151445_idempotent_lead_follow_up.sql está aplicada.')
     }
   })
 

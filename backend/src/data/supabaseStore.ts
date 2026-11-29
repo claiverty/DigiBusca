@@ -173,7 +173,7 @@ function googleSearchOutboundAuthorization(lead: LeadSnapshot | null | undefined
 
 export class WhatsAppConsentSchemaMissingError extends Error {
   constructor() {
-    super('Aplique a migration 008 do WhatsApp no Supabase para salvar o consentimento deste contato.')
+    super('Aplique a migration 20261020154410_whatsapp_cloud_consent.sql no Supabase para salvar o consentimento deste contato.')
   }
 }
 

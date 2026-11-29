@@ -47,7 +47,7 @@ export async function startEvolutionConnection(userId: string) {
   if (!getEvolutionApiConfig()) throw new Error('Configure a URL e as credenciais da Evolution API no ambiente do backend antes de conectar.')
   const store = new WhatsAppStore()
   if (!(await store.isEvolutionStorageReady())) {
-    throw new Error('Aplique as migrations 009_whatsapp_webhook.sql e 010_whatsapp_coexistence.sql no Supabase antes de conectar.')
+    throw new Error('Aplique as migrations 20261027205127_whatsapp_webhook.sql e 20261027205128_whatsapp_coexistence.sql no Supabase antes de conectar.')
   }
   const alreadySaved = await store.getEvolutionInstanceName(userId)
   const instanceName = alreadySaved ?? newInstanceName(userId)

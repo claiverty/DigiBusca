@@ -53,7 +53,7 @@
   de que seja necessário alterar o texto do playbook agora. O fluxo de rascunho
   CRM foi validado pela sessão autenticada do DigiBusca: abertura, follow-up e
   orientação em 17 segundos, sem enviar nem salvar mensagem automaticamente.
-- A migration `028_remove_legacy_ai_providers.sql` foi aplicada manualmente no
+- A migration `20261128190904_remove_legacy_ai_providers.sql` foi aplicada manualmente no
   Supabase de produção em 29/11. A primeira tentativa foi revertida por uma
   violação da constraint de `response_provider`; a versão corrigida preservou
   as 55 execuções históricas, removeu os valores e objetos legados e passou nas
@@ -76,10 +76,10 @@
   ausentes nem valida todo o esquema e o comportamento relacionado às cotas.
   A restauração não adicionou uma linha ao histórico. A CLI e
   `supabase/config.toml` não estão disponíveis
-  neste checkout. Além disso, os arquivos locais usam IDs sequenciais de 3
-  dígitos, enquanto o Supabase compara timestamps de migrations de 14 dígitos.
-  Normalizar os prefixos e comparar o estado real do banco antes de reparar o
-  ledger; não executar `supabase db push` nem inserir linhas por suposição.
+  neste checkout. Os nomes locais já foram normalizados para timestamps de 14
+  dígitos, preservando os quatro IDs existentes no ledger. Ainda é necessário
+  comparar as migrations ausentes com o estado real do banco antes de reparar
+  o ledger; não executar `supabase db push` nem inserir linhas por suposição.
 - A reconciliação do catálogo de produção em 29/11 encontrou as 17 tabelas
   públicas esperadas, todas com RLS ativo, 19 índices esperados, 10 policies
   finais e as constraints de checagem do estado OpenClaw. As 18 funções do
@@ -106,7 +106,7 @@
 - A função de trigger
   `public.enforce_whatsapp_prospecting_contact_review()` ainda tinha execução
   concedida por padrão a `PUBLIC`. Criei a migration local
-  `029_restrict_contact_review_trigger_function.sql` para revogar essa
+  `20261129191710_restrict_contact_review_trigger_function.sql` para revogar essa
   execução de `PUBLIC`, `anon` e `authenticated`. Apliquei a revogação pelo SQL
   Editor do Supabase de produção em 29/11. A verificação confirmou execução
   efetiva negada a `anon`, `authenticated` e `service_role`; o trigger segue
@@ -118,8 +118,8 @@
   014 e 015); 24 migrations locais permanecem ausentes. Não preencher o ledger
   por suposição nem executar `supabase db push` antes da reconciliação
   migration por migration. A migration 029 foi executada manualmente, mas
-  continua sem registro no ledger. Os prefixos sequenciais locais também não
-  coincidem com os timestamps de 14 dígitos do Supabase.
+  continua sem registro no ledger. Os nomes locais agora usam timestamps de 14
+  dígitos; essa normalização não registra migrations no banco.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
@@ -194,12 +194,11 @@ limites nem iniciar uma campanha em massa.
    histórico do CRM. Se não aparecer, conferir os logs do hook sem registrar
    conteúdo de mensagens ou credenciais.
 3. Comparar o estado real do banco com as 24 migrations locais ausentes do
-   ledger e normalizar seus prefixos para timestamps antes de voltar a usar a
-   CLI. A consulta de 29/11 confirmou quatro registros remotos, correspondentes
-   às migrations 011, 012, 014 e 015, mas os timestamps remotos não coincidem
-   com os IDs sequenciais dos arquivos locais. A CLI e `supabase/config.toml`
-   não estão disponíveis neste checkout; não executar `supabase db push` nem
-   preencher o histórico por suposição.
+   ledger. Os 29 arquivos já usam timestamps, com os quatro IDs remotos
+   preservados exatamente. A CLI e `supabase/config.toml` não estão disponíveis
+   neste checkout; não executar `supabase db push` nem preencher o histórico
+   por suposição. O mapeamento e as evidências estão em
+   `supabase-migration-reconciliation.md`.
    Manter respostas automáticas e prospecção pausadas até validar a
    sincronização da conversa no CRM.
 

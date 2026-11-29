@@ -1176,7 +1176,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
               {loadState === 'ready' && status?.integrationEnabled === false && <p className="whatsapp-connect-state is-pending">Ative <code>WHATSAPP_INTEGRATION_ENABLED=true</code> em <code>backend/.env</code> para liberar as rotas de conexão. As automações continuam desligadas pelos runtimes separados.</p>}
               {loadState === 'ready' && status?.evolutionConfigured === false && <p className="whatsapp-connect-state is-pending">Configure <code>EVOLUTION_API_URL</code>, <code>EVOLUTION_API_KEY</code>, <code>EVOLUTION_WEBHOOK_SECRET</code> e <code>EVOLUTION_WEBHOOK_URL</code> em <code>backend/.env</code>.</p>}
               {status?.persistenceConfigured === false && <p className="whatsapp-connect-state is-pending">Configure <code>SUPABASE_SERVICE_ROLE_KEY</code> em <code>backend/.env</code> para salvar a conexão e as mensagens recebidas.</p>}
-              {status?.persistenceConfigured === true && status.connectionStorageReady === false && <p className="whatsapp-connect-state is-pending">Aplique as migrations <code>009_whatsapp_webhook.sql</code> e <code>010_whatsapp_coexistence.sql</code> no Supabase antes do pareamento.</p>}
+              {status?.persistenceConfigured === true && status.connectionStorageReady === false && <p className="whatsapp-connect-state is-pending">Aplique as migrations <code>20261027205127_whatsapp_webhook.sql</code> e <code>20261027205128_whatsapp_coexistence.sql</code> no Supabase antes do pareamento.</p>}
               {connectError && <p className="whatsapp-connect-state is-error" role="alert">{connectError}</p>}
               {connectNotice && <p className="whatsapp-connect-state is-ready" role="status">{connectNotice}</p>}
               {connectQrCode && <div className="whatsapp-evolution-qr"><img src={connectQrCode} alt="QR Code para conectar o WhatsApp" /><span>Aguarde a confirmação do pareamento nesta tela.</span></div>}
@@ -1304,7 +1304,7 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
                 </div>
               )}
               {googleCalendarStatus?.storageReady === false && (
-                <p className="whatsapp-connect-state is-pending">A migration <code>023_google_calendar_meet_integration.sql</code> ainda precisa ser aplicada no Supabase para guardar a conexão com segurança.</p>
+                <p className="whatsapp-connect-state is-pending">A migration <code>20261124164658_google_calendar_meet_integration.sql</code> ainda precisa ser aplicada no Supabase para guardar a conexão com segurança.</p>
               )}
               {googleCalendarStatus?.connected && <p className="whatsapp-connect-state is-ready"><Video size={15} /> Eventos novos recebem um link do Meet. O Cristhian não confirma horário ocupado nem cria reunião antes do aceite do cliente.</p>}
               {googleCalendarError && <p className="whatsapp-connect-state is-error" role="alert">{googleCalendarError}</p>}
@@ -1340,8 +1340,8 @@ export function WhatsAppPage({ initialTab = 'inbox', onOpenLead }: { initialTab?
               {visibleWhatsAppConnections.length === 0 && <p className="whatsapp-connect-state is-pending">Registre um número WhatsApp do OpenClaw antes de configurar as respostas automáticas.</p>}
               {((automationForm.responseMode === 'openclaw' && status?.openClawStorageReady === false) || (automationForm.responseMode !== 'openclaw' && status?.automationStorageReady === false)) && (
                 automationForm.responseMode === 'openclaw'
-                  ? <p className="whatsapp-connect-state is-pending">A verificação do banco ou das permissões do OpenClaw falhou. Confira as migrations 022 e 024 e o acesso do serviço às colunas necessárias.</p>
-                  : <p className="whatsapp-connect-state is-pending">A estrutura de atendimento ainda não está completa no Supabase. Aplique as migrations de WhatsApp até <code>028_remove_legacy_ai_providers.sql</code> antes de salvar.</p>
+                  ? <p className="whatsapp-connect-state is-pending">A verificação do banco ou das permissões do OpenClaw falhou. Confira a estrutura do runtime OpenClaw, a revisão de contatos e o acesso do serviço às colunas necessárias.</p>
+                  : <p className="whatsapp-connect-state is-pending">A estrutura de atendimento ainda não está completa no Supabase. Aplique as migrations de WhatsApp até <code>20261128190904_remove_legacy_ai_providers.sql</code> antes de salvar.</p>
               )}
               {automationState === 'loading' && <p className="whatsapp-connect-state">Carregando configuração…</p>}
 
