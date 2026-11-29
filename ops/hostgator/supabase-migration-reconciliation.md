@@ -10,6 +10,16 @@ estado final implantadas ou corrigidas manualmente; cada linha registra também
 o que ainda não pode ser provado. O catálogo atual não prova a ordem histórica
 nem todas as transformações de dados.
 
+Os arquivos locais usam prefixos sequenciais de três dígitos (`001`–`029`),
+mas a CLI do Supabase compara apenas o timestamp do arquivo com a versão remota.
+Os quatro registros remotos têm timestamps de 14 dígitos; mesmo quando o nome
+coincide (como `011`/`whatsapp_reply_automation`), os identificadores não
+coincidem. A documentação oficial descreve o formato `<timestamp>_<name>.sql`
+e a comparação pelos timestamps
+([referência da CLI](https://supabase.com/docs/reference/cli/supabase-migration-list)).
+Não execute `db push` neste estado: a CLI pode apresentar migrations locais já
+aplicadas como pendentes.
+
 Use `supabase-production-audit.sql` para repetir as consultas somente de
 leitura. Não execute `supabase db push` nem marque versões como aplicadas até
 revisar os resultados com a migration correspondente.
@@ -35,7 +45,7 @@ revisar os resultados com a migration correspondente.
 | 019 `digibot_agent_runtime` | Cache temporário de qualificação e funções de merge/expurgo | Objetos removidos pela 028; nenhuma qualificação foi lida ou restaurada. A ausência final, sozinha, não prova execução da 019. |
 | 020 `whatsapp_daily_prospecting_chat` | Campanhas diárias, leitura por proprietário e cidade padrão | Tabela, RLS, policy e índice final foram conferidos no catálogo; fila permanece desligada. |
 | 021 `whatsapp_ai_provider_connections` | Conexões de IA e secrets Vault intermediários | Tabela/funções e secrets legados foram removidos pela 028; as conexões de Google Calendar continuam usando Vault. |
-| 022 `openclaw_cristhian_runtime` | Autorização do titular separada do consentimento; reserva de cota por usuário; funções OpenClaw | 27 leads autorizados pelo titular, zero marcadores legados e ACLs finais observados. Não reclassificar autorização do titular como consentimento do destinatário. |
+| 022 `openclaw_cristhian_runtime` | Autorização do titular separada do consentimento; reserva de cota por usuário; funções OpenClaw | 27 leads autorizados pelo titular, zero marcadores legados e ACLs finais observados. O Git registra uma versão anterior `022_whatsapp_gemini_4_hydrogen.sql`, revertida e substituída pela migration OpenClaw; não há evidência de que a versão Gemini tenha sido aplicada em produção. A 028 removeu `agent_model`, então o catálogo final não resolve essa dúvida. Não reclassificar autorização do titular como consentimento do destinatário. |
 | 023 `google_calendar_meet_integration` | Tabelas protegidas, funções de OAuth/Calendar e Vault | Tabelas, Vault e grants de funções foram observados; não consultar valores secretos durante a auditoria. |
 | 024 `whatsapp_prospecting_contact_review` | Pausa de segurança, revisão de identidade, OpenClaw exclusivo e liquidação da fila | Revisão, transporte e corpo das funções foram conferidos; reset reaplicado: zero perfis/configurações ativos e zero itens pendentes. A auditoria detectou `EXECUTE` público na função trigger; a migration 029 foi aplicada manualmente e a função agora retorna `false` para `anon`, `authenticated` e `service_role`. O trigger continua instalado. |
 | 025 `idempotent_lead_follow_up` | Função de follow-up idempotente restrita ao backend | Assinatura e ACL conferidas (`service_role=true`, `anon/authenticated=false`). O corpo em produção contém as proteções para status terminal, data passada e ação obrigatória, além da comparação `IS DISTINCT FROM` para não gravar se nada mudou. A função não foi chamada durante a auditoria. |
@@ -58,9 +68,11 @@ registrar 029 isoladamente antes de concluir a reconciliação do histórico.
 
 1. Repetir o SQL de auditoria e comparar cada objeto final com a matriz acima.
 2. Conferir separadamente efeitos de dados e versões intermediárias que o
-   estado final já não preserva, em especial 002, 016, 019, 021 e 028.
-3. Reparar somente os registros comprovadamente já aplicados, usando versões
-   aceitas pela CLI e nomes que correspondam às migrations locais.
-4. Confirmar a listagem local/remota antes de voltar a usar `db push`; registrar
-   apenas migrations cuja aplicação esteja comprovada e não reaplicar a 029,
-   já executada manualmente em produção.
+   estado final já não preserva, em especial 002, as versões 016, 019, 021 e
+   022, e as transformações de dados da 028.
+3. Normalizar os prefixos locais para timestamps únicos, preservando os quatro
+   timestamps já registrados no remoto e a ordem efetiva das migrations.
+4. Conferir `supabase migration list --remote` e reparar somente versões cuja
+   aplicação esteja comprovada; não reaplicar a 029, já executada manualmente.
+5. Só voltar a usar `db push` depois que a listagem local/remota estiver alinhada
+   e as transformações de dados sem evidência histórica tiverem sido resolvidas.
