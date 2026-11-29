@@ -5,7 +5,8 @@
 Na consulta de produção de 29/11/2026, `supabase_migrations.schema_migrations`
 retornou somente `011`, `012`, `014` e `015`, sob as versões remotas
 `20261103155207`, `20261103155252`, `20261109160000` e `20261109163130`.
-As 24 migrations abaixo não aparecem no ledger. Há evidência de partes do
+As outras 25 migrations não aparecem no ledger (24 na matriz abaixo e a 029
+descrita em seguida). Há evidência de partes do
 estado final implantadas ou corrigidas manualmente; cada linha registra também
 o que ainda não pode ser provado. O catálogo atual não prova a ordem histórica
 nem todas as transformações de dados.
@@ -25,6 +26,15 @@ Use `supabase-production-audit.sql` para repetir as consultas somente de
 leitura. Não execute `supabase db push` nem marque versões como aplicadas até
 revisar os resultados com a migration correspondente.
 
+Uma consulta complementar a `extensions.pg_stat_statements`, feita em
+29/11/2026, encontrou `track_utility = on`, `stats_reset =
+2026-10-17 22:52:52.114324+00` e `dealloc = 0`. Os fingerprints de DDL disponíveis
+cobrem apenas statements desde esse reset. Eles ajudam a identificar SQL que
+foi executado, mas não guardam horário por statement nem o resultado da
+transação; uma chamada pode pertencer a uma tentativa revertida. Use-os como
+corroboração, nunca como prova isolada de que uma migration inteira foi
+aplicada.
+
 ## Matriz de evidências
 
 | Migration | Pós-condição que precisa corresponder | Evidência já observada / limite |
@@ -43,16 +53,16 @@ revisar os resultados com a migration correspondente.
 | 016 `whatsapp_openbot_replies` | Colunas, índices, locks e funções intermediárias do OpenBot | A 028 removeu esses objetos; ausência atual é coerente com a limpeza, mas não comprova que a 016 foi executada. |
 | 017 `whatsapp_contact_opt_out_dedupe` | Deduplicação por telefone na reserva; opt-out bloqueado pelo backend antes de enfileirar e enviar | A função SQL atual mantém a prevenção de duplicidade e foi verificada com a janela final 09:00–14:00. O corpo intermediário foi substituído pelas migrations 018 e 024, então seu estado histórico não pode ser provado. A função SQL atual não testa `opted_out`; o backend verifica consentimento e descadastro ao enfileirar e novamente antes do envio. |
 | 018 `whatsapp_prospecting_schedule_9_to_14` | Reserva em dias úteis, janela `09:00–14:00` e limite diário | Corpo da função foi conferido e contém a janela esperada; settings de prospecção seguem desligadas. |
-| 019 `digibot_agent_runtime` | Cache temporário de qualificação e funções de merge/expurgo | Objetos removidos pela 028; nenhuma qualificação foi lida ou restaurada. A ausência final, sozinha, não prova execução da 019. |
+| 019 `digibot_agent_runtime` | Cache temporário de qualificação e funções de merge/expurgo | `pg_stat_statements` contém fingerprints da inclusão de `agent_provider`/`agent_model` e da constraint de modelo; também contém as remoções posteriores da 028. Isso mostra SQL executado, mas não o resultado das transações. Os objetos estão ausentes; nenhuma qualificação foi lida ou restaurada. |
 | 020 `whatsapp_daily_prospecting_chat` | Campanhas diárias, leitura por proprietário e cidade padrão | Tabela, RLS, policy e índice final foram conferidos no catálogo; fila permanece desligada. |
 | 021 `whatsapp_ai_provider_connections` | Conexões de IA e secrets Vault intermediários | Tabela/funções e secrets legados foram removidos pela 028; as conexões de Google Calendar continuam usando Vault. |
-| 022 `openclaw_cristhian_runtime` | Autorização do titular separada do consentimento; reserva de cota por usuário; funções OpenClaw | 27 leads autorizados pelo titular, zero marcadores legados e ACLs finais observados. O Git registra uma versão anterior `022_whatsapp_gemini_4_hydrogen.sql`, revertida e substituída pela migration OpenClaw; não há evidência de que a versão Gemini tenha sido aplicada em produção. A 028 removeu `agent_model`, então o catálogo final não resolve essa dúvida. Não reclassificar autorização do titular como consentimento do destinatário. |
+| 022 `openclaw_cristhian_runtime` | Autorização do titular separada do consentimento; reserva de cota por usuário; funções OpenClaw | 27 leads autorizados pelo titular, zero marcadores legados e ACLs finais observados. A função de cota por usuário corresponde ao corpo local. O fingerprint do `UPDATE` específico da migration Gemini temporária não apareceu na consulta de statements desde o reset de 17/10; essa ausência não prova que não foi executado. A migration OpenClaw está no Git como substituta, mas a história de aplicação da versão Gemini continua inconclusiva. Não reclassificar autorização do titular como consentimento do destinatário. |
 | 023 `google_calendar_meet_integration` | Tabelas protegidas, funções de OAuth/Calendar e Vault | Tabelas, Vault e grants de funções foram observados; não consultar valores secretos durante a auditoria. |
 | 024 `whatsapp_prospecting_contact_review` | Pausa de segurança, revisão de identidade, OpenClaw exclusivo e liquidação da fila | Revisão, transporte e corpo das funções foram conferidos; reset reaplicado: zero perfis/configurações ativos e zero itens pendentes. A auditoria detectou `EXECUTE` público na função trigger; a migration 029 foi aplicada manualmente e a função agora retorna `false` para `anon`, `authenticated` e `service_role`. O trigger continua instalado. |
 | 025 `idempotent_lead_follow_up` | Função de follow-up idempotente restrita ao backend | Assinatura e ACL conferidas (`service_role=true`, `anon/authenticated=false`). O corpo em produção contém as proteções para status terminal, data passada e ação obrigatória, além da comparação `IS DISTINCT FROM` para não gravar se nada mudou. A função não foi chamada durante a auditoria. |
 | 026 `atomic_openclaw_prospecting_settlement` | Liquidação atômica, idempotente e vinculada à autorização de envio | Corpo, assinatura e ACL `service_role` foram conferidos; sem disparo de prospecção na auditoria. |
 | 027 `openclaw_readiness_permissions` | `service_role` lê somente `lead_interactions.whatsapp_message_id` | Grant específico da coluna foi observado; não ampliar o grant para a tabela inteira. |
-| 028 `remove_legacy_ai_providers` | Sem objetos/valores Gemini/OpenBot e com histórico preservado | Objetos legados ausentes, nenhum valor de provedor antigo e 55 execuções históricas preservadas. A aplicação foi manual, sem registrar no ledger. |
+| 028 `remove_legacy_ai_providers` | Sem objetos/valores Gemini/OpenBot e com histórico preservado | Objetos legados ausentes, nenhum valor de provedor antigo e 55 execuções históricas preservadas. A aplicação foi manual, sem registrar no ledger. O fingerprint do `UPDATE` em execuções aparece duas vezes, compatível com a tentativa revertida e a execução corrigida já documentadas; `pg_stat_statements` sozinho não distingue os resultados das transações. |
 
 ## Migration 029 aplicada fora do ledger
 
@@ -65,6 +75,41 @@ execução não adicionou registro ao ledger, que continua contendo apenas as
 versões correspondentes a 011, 012, 014 e 015. Não executar `db push` nem
 registrar 029 isoladamente antes de concluir a reconciliação do histórico.
 
+## Evidência complementar de statements e funções
+
+O fingerprint de `REVOKE ALL ON FUNCTION
+public.enforce_whatsapp_prospecting_contact_review() FROM PUBLIC, anon,
+authenticated` aparece uma vez em `pg_stat_statements`. Em conjunto com a ACL
+atual sem `EXECUTE` e o trigger ainda instalado, isso corrobora a aplicação
+manual da 029. A limitação transacional descrita acima permanece.
+
+Para distinguir a migration 019 da versão Gemini temporária 022, a consulta
+encontrou os fingerprints de inclusão e constraint de `agent_model`, mas não
+encontrou o `UPDATE` específico que definiria `gemini-4-hydrogen`. As inclusões
+correspondem à 019 e as remoções à 028. Como a ausência de um fingerprint não
+prova que o statement nunca rodou, a 022 continua sem confirmação histórica.
+
+Também foram comparados os corpos locais e remotos das funções abaixo. O hash
+MD5 foi calculado depois de normalizar whitespace em `pg_proc.prosrc` e no SQL
+local. Hash igual comprova que o corpo atual corresponde ao arquivo local; não
+prova sozinho quando nem como foi aplicado.
+
+| Migration | Função | MD5 do corpo normalizado | ACL observada |
+|---|---|---|---|
+| 006 | `reserve_google_api_usage(text)` | `1dddb9baa2d9ceff2a311aadcf6887a1` | `authenticated=true`; `anon` e `service_role=false` |
+| 022 | `reserve_google_api_usage_for_user(uuid,text)` | `583c24ab4eb0c63d8bb682fb797b6f96` | `service_role=true`; `anon` e `authenticated=false` |
+| 024 | `enforce_whatsapp_prospecting_contact_review()` | `76e06ca696a9093bc07f623aee03295b` | não é `SECURITY DEFINER`; `EXECUTE=false` para os três roles consultados |
+| 024 | `claim_whatsapp_prospecting_queue_item(uuid,timestamptz)` | `0302ef32fc9146ee30dec88b78787ca6` | `service_role=true`; `anon` e `authenticated=false` |
+| 024 | `list_whatsapp_prospecting_queue_candidates(timestamptz,integer)` | `87ac9eaf5e3db0fe052fe20827e21e62` | `service_role=true`; `anon` e `authenticated=false` |
+| 025 | `schedule_saved_lead_follow_up(uuid,text,date,text)` | `efde4b746031b2d0a5f9450a690d42e9` | `service_role=true`; `anon` e `authenticated=false` |
+| 026 | `settle_openclaw_prospecting_delivery(...)` | `c555e3c72e7b020b495b9edd40c905c5` | `service_role=true`; `anon` e `authenticated=false` |
+
+Também apareceram fingerprints de DDL para objetos de OpenClaw,
+revisão/filas, follow-up, Calendar e conexões legadas. Isso reforça que partes
+das migrations 020–028 foram executadas, mas os fingerprints não comprovam por
+si só que todas as instruções de cada arquivo foram confirmadas. Por esse
+motivo, nenhuma versão nova foi acrescentada ao ledger nesta rodada.
+
 ## Critério para reparar o histórico
 
 1. Repetir o SQL de auditoria e comparar cada objeto final com a matriz acima.
@@ -74,8 +119,10 @@ registrar 029 isoladamente antes de concluir a reconciliação do histórico.
 3. **Concluído localmente:** normalizar os 29 nomes para timestamps únicos,
    preservar os quatro timestamps remotos e manter a ordem das migrations.
 4. Conferir `supabase migration list --remote` quando a CLI e a autenticação
-   estiverem disponíveis; reparar somente versões cuja aplicação esteja
-   comprovada. Não reaplicar a 029, já executada manualmente.
+   estiverem disponíveis; o binário `supabase` não está instalado neste
+   ambiente. A consulta SQL direta confirmou as quatro versões acima. Reparar
+   somente versões cuja aplicação esteja comprovada. Não reaplicar a 029, já
+   executada manualmente.
 5. Só voltar a usar `db push` depois que a listagem local/remota estiver alinhada
    e as transformações de dados sem evidência histórica tiverem sido resolvidas.
 
