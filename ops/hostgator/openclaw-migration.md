@@ -79,6 +79,29 @@
   neste checkout. Comparar o estado real do banco com cada migration ausente
   antes de reparar o ledger; não executar `supabase db push` nem inserir linhas
   por suposição.
+- A reconciliação do catálogo de produção em 29/11 encontrou as 17 tabelas
+  públicas esperadas, todas com RLS ativo, 19 índices esperados, 10 policies
+  finais e as constraints de checagem do estado OpenClaw. As 18 funções do
+  conjunto final estão presentes; as de fila, reserva por usuário, Calendar,
+  follow-up e liquidação ficam restritas a `service_role`. `anon` não tem
+  privilégios nas tabelas e `authenticated` não acessa tabelas de serviço. Os
+  trechos SQL consultados confirmam dias úteis, janela 09:00–14:00, revisão de
+  identidade, transporte `OPENCLAW_WEB` e liquidação idempotente vinculada a
+  autorização explícita.
+- A auditoria encontrou um perfil OpenClaw e uma configuração de prospecção
+  ligados, apesar do reset da migration 024. Reapliquei no banco o reset das
+  duas flags e da próxima data agendada. A leitura seguinte confirmou zero
+  perfis ou configurações ativos, zero agendamentos e zero itens pendentes ou
+  em envio/revisão. As 20 entregas históricas `sent` foram mantidas. Também
+  foram confirmados o baseline Google de 403 requisições em `2026-09-01`, zero
+  marcadores legados de consentimento, zero valores de provedor removido, zero
+  tabelas/colunas antigas de OpenBot e Vault instalado.
+- Essa auditoria comprova o estado final observado e indicadores agregados,
+  mas não a ordem em que as migrations foram executadas nem todas as
+  transformações históricas. O ledger ainda tem quatro registros (011, 012,
+  014 e 015); 24 migrations locais permanecem ausentes. Não preencher o ledger
+  por suposição nem executar `supabase db push` antes da reconciliação
+  migration por migration.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
