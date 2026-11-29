@@ -29,6 +29,10 @@
 
 ## Reconciliação do Supabase de produção — 29/11/2026
 
+A matriz migration por migration e o SQL somente de leitura ficam em
+[`supabase-migration-reconciliation.md`](supabase-migration-reconciliation.md)
+e [`supabase-production-audit.sql`](supabase-production-audit.sql).
+
 - A conferência do catálogo encontrou as 17 tabelas públicas esperadas, todas com RLS ativo; os 19 índices previstos, 10 políticas finais e as constraints de checagem esperadas também estão presentes. As policies de CRM e uso Google filtram por `auth.uid()`, e as políticas de WhatsApp expõem somente leitura da própria conta. Não há `anon` com privilégios de tabela, nem acesso `authenticated` às tabelas de serviço; o `service_role` mantém CRUD nas 10 tabelas operacionais previstas. As duas tabelas OAuth do Google Calendar continuam sem grants diretos, acessadas pelas funções protegidas.
 - As 18 funções do conjunto final estão presentes. As funções de cota usadas pelo usuário permitem `authenticated` e negam `anon`; reservas por usuário, fila, Google Calendar, follow-up idempotente e liquidação OpenClaw ficam restritos a `service_role`. Os trechos críticos verificados no banco mantêm a janela de dias úteis, das 9h às 14h, a revisão de identidade, o transporte `OPENCLAW_WEB` e a liquidação idempotente que exige autorização e grava histórico e CRM.
 - A verificação agregada confirmou a linha de baseline `2026-09-01 = 403`, zero marcadores legados de consentimento, 27 leads com autorização do titular, zero valores de provedor legado e a extensão Supabase Vault instalada. As tabelas e colunas de Gemini/OpenBot removidas pela 028 continuam ausentes; os modos de resposta aceitos são apenas `handoff_only` e `openclaw`.

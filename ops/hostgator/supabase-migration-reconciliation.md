@@ -1,0 +1,61 @@
+# Reconciliação das migrations do Supabase
+
+## Estado do ledger
+
+Na consulta de produção de 29/11/2026, `supabase_migrations.schema_migrations`
+retornou somente `011`, `012`, `014` e `015`, sob as versões remotas
+`20261103155207`, `20261103155252`, `20261109160000` e `20261109163130`.
+As 24 migrations abaixo não aparecem no ledger. Há evidência de partes do
+estado final implantadas ou corrigidas manualmente; cada linha registra também
+o que ainda não pode ser provado. O catálogo atual não prova a ordem histórica
+nem todas as transformações de dados.
+
+Use `supabase-production-audit.sql` para repetir as consultas somente de
+leitura. Não execute `supabase db push` nem marque versões como aplicadas até
+revisar os resultados com a migration correspondente.
+
+## Matriz de evidências
+
+| Migration | Pós-condição que precisa corresponder | Evidência já observada / limite |
+|---|---|---|
+| 001 `initial_persistence` | `saved_leads`, `sales`, RLS, policies, índices e privilégios do proprietário | Catálogo final tem as tabelas esperadas, RLS ativo e nenhuma tabela pública concedida a `anon`; não prova a execução histórica. |
+| 002 `saved_leads_place_id_only` | Snapshot respeita o identificador Google e não conserva conteúdo permanente fora do cache temporário | 31 leads conferidos: nenhum `lead_data.id` diverge de `lead_id`; a transformação original não pode ser provada depois que a migration 005 permitiu cache. |
+| 003 `google_api_usage` | Tabelas de uso, policies por `auth.uid()`, funções e baseline `2026-09-01 = 403` | Baseline 403 e ACLs finais foram observados; contadores não foram incrementados na auditoria. |
+| 004 `lead_interactions` | Tabela, índice por lead/data, RLS e acesso do proprietário | Tabela, RLS e grant final presentes no catálogo; acesso `service_role` foi conferido à parte. |
+| 005 `saved_lead_snapshot_cache` | Coluna e índice de expiração; snapshots não mínimos têm validade | 27 snapshots com expiração; nenhum snapshot não mínimo sem expiração, entre 31 leads. |
+| 006 `enforce_google_api_monthly_limit` | `reserve_google_api_usage(text)` e grants `authenticated`/`anon` | Função foi restaurada manualmente usando o SQL local; `authenticated=true`, `anon=false`. O uso não foi consumido; a migration ainda falta no ledger. |
+| 007 `conversation_tracking` | Campos de etapa, contato, próxima ação e consentimento do destinatário | Colunas e constraint final foram observadas; o marcador legado foi convertido pela 022, então o valor intermediário não é recuperável. |
+| 008 `whatsapp_cloud_consent` | Constraint de estados `unknown`, `opted_in`, `opted_out` | Constraint final presente; zero linhas mantêm o marcador antigo da busca como consentimento do destinatário. |
+| 009 `whatsapp_webhook` | Conexões, conversas, mensagens, eventos, RLS, policies, grants e triggers | Quatro tabelas, RLS e triggers esperados foram observados; sem grants de tabela para `anon`. |
+| 010 `whatsapp_coexistence` | Estado de coexistência e contatos; escrita interna por `service_role` | Tabela de contatos e colunas de estado final presentes; o acesso direto do proprietário às conexões foi removido conforme esperado. |
+| 013 `whatsapp_prospecting_queue` | Configuração, fila, índices e funções de reserva/candidatos | Objetos finais e ACLs de `service_role` observados; 20 linhas `sent` históricas, nenhuma linha ativa. |
+| 016 `whatsapp_openbot_replies` | Colunas, índices, locks e funções intermediárias do OpenBot | A 028 removeu esses objetos; ausência atual é coerente com a limpeza, mas não comprova que a 016 foi executada. |
+| 017 `whatsapp_contact_opt_out_dedupe` | Deduplicação por telefone e proteção de opt-out na reserva | Índices e lógica finais da fila foram observados; confirmar definições completas e constraint de opt-out no SQL Editor. |
+| 018 `whatsapp_prospecting_schedule_9_to_14` | Reserva em dias úteis, janela `09:00–14:00` e limite diário | Corpo da função foi conferido e contém a janela esperada; settings de prospecção seguem desligadas. |
+| 019 `digibot_agent_runtime` | Cache temporário de qualificação e funções de merge/expurgo | Objetos removidos pela 028; nenhuma qualificação foi lida ou restaurada. A ausência final, sozinha, não prova execução da 019. |
+| 020 `whatsapp_daily_prospecting_chat` | Campanhas diárias, leitura por proprietário e cidade padrão | Tabela, RLS, policy e índice final foram conferidos no catálogo; fila permanece desligada. |
+| 021 `whatsapp_ai_provider_connections` | Conexões de IA e secrets Vault intermediários | Tabela/funções e secrets legados foram removidos pela 028; as conexões de Google Calendar continuam usando Vault. |
+| 022 `openclaw_cristhian_runtime` | Autorização do titular separada do consentimento; reserva de cota por usuário; funções OpenClaw | 27 leads autorizados pelo titular, zero marcadores legados e ACLs finais observados. Não reclassificar autorização do titular como consentimento do destinatário. |
+| 023 `google_calendar_meet_integration` | Tabelas protegidas, funções de OAuth/Calendar e Vault | Tabelas, Vault e grants de funções foram observados; não consultar valores secretos durante a auditoria. |
+| 024 `whatsapp_prospecting_contact_review` | Pausa de segurança, revisão de identidade, OpenClaw exclusivo e liquidação da fila | Revisão, transporte e corpo das funções foram conferidos; reset reaplicado: zero perfis/configurações ativos e zero itens pendentes. A função trigger ainda tinha `EXECUTE` público. |
+| 025 `idempotent_lead_follow_up` | Função de follow-up idempotente restrita ao backend | Assinatura e ACL `service_role` observadas; confirmar o corpo pelo SQL Editor antes de reparar o ledger. |
+| 026 `atomic_openclaw_prospecting_settlement` | Liquidação atômica, idempotente e vinculada à autorização de envio | Corpo, assinatura e ACL `service_role` foram conferidos; sem disparo de prospecção na auditoria. |
+| 027 `openclaw_readiness_permissions` | `service_role` lê somente `lead_interactions.whatsapp_message_id` | Grant específico da coluna foi observado; não ampliar o grant para a tabela inteira. |
+| 028 `remove_legacy_ai_providers` | Sem objetos/valores Gemini/OpenBot e com histórico preservado | Objetos legados ausentes, nenhum valor de provedor antigo e 55 execuções históricas preservadas. A aplicação foi manual, sem registrar no ledger. |
+
+## Migration local pendente
+
+A migration `029_restrict_contact_review_trigger_function.sql` revoga
+`EXECUTE` de `PUBLIC`, `anon` e `authenticated` na função trigger da 024. Ela
+foi adicionada depois da auditoria e ainda não foi aplicada em produção. Depois
+de recuperar um canal SQL, aplicar essa revogação e verificar a ACL efetiva.
+
+## Critério para reparar o histórico
+
+1. Repetir o SQL de auditoria e comparar cada objeto final com a matriz acima.
+2. Conferir separadamente efeitos de dados e versões intermediárias que o
+   estado final já não preserva, em especial 002, 016, 019, 021 e 028.
+3. Reparar somente os registros comprovadamente já aplicados, usando versões
+   aceitas pela CLI e nomes que correspondam às migrations locais.
+4. Confirmar a listagem local/remota antes de qualquer `db push`; só então
+   aplicar pendências intencionais, incluindo 029.
