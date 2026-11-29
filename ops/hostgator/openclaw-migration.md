@@ -96,12 +96,26 @@
   foram confirmados o baseline Google de 403 requisições em `2026-09-01`, zero
   marcadores legados de consentimento, zero valores de provedor removido, zero
   tabelas/colunas antigas de OpenBot e Vault instalado.
+- A checagem adicional do perfil encontrou uma aprovação de conteúdo antiga
+  ainda preenchida após a desativação. Limpei `content_approved_at` conforme o
+  reset da migration 015; a leitura posterior confirmou zero aprovações antigas.
+  Também conferi 31 snapshots pelo PostgREST sem expor dados de clientes: todos
+  têm `lead_data.id` correspondente a `lead_id`, e os snapshots não mínimos têm
+  prazo de expiração.
+- A função de trigger
+  `public.enforce_whatsapp_prospecting_contact_review()` ainda tinha execução
+  concedida por padrão a `PUBLIC`. Criei a migration local
+  `029_restrict_contact_review_trigger_function.sql` para revogar essa
+  execução de `PUBLIC`, `anon` e `authenticated`. Ela ainda não foi aplicada
+  em produção; o acesso disponível não permite DDL e o ledger segue sem
+  reconciliação.
 - Essa auditoria comprova o estado final observado e indicadores agregados,
   mas não a ordem em que as migrations foram executadas nem todas as
   transformações históricas. O ledger ainda tem quatro registros (011, 012,
   014 e 015); 24 migrations locais permanecem ausentes. Não preencher o ledger
   por suposição nem executar `supabase db push` antes da reconciliação
-  migration por migration.
+  migration por migration. A migration 029 recém-criada também está pendente
+  de aplicação.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
