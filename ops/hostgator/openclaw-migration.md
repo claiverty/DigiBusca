@@ -21,26 +21,39 @@
   endpoint retorna HTTP 410. O PostgreSQL legado da Evolution permanece ligado
   somente porque o backup diário o usa para criar o dump criptografado; volumes
   antigos foram preservados.
-- Em 29/11, o teste de WhatsApp recebeu resposta do Cristhian, mas a consulta de
-  produção não encontrou conversa nem mensagem com o E.164 exato do remetente.
-  Há uma conversa antiga com número semelhante e 58 mensagens, que não comprova
-  a sincronização do teste atual. O plugin ignora intencionalmente o número
-  configurado como `OPENCLAW_OPERATOR_E164`; a versão ativa do playbook também
-  precisa ser conferida, pois a resposta observada não ofereceu ajuda na
-  abertura, apesar dessa regra já existir no repositório.
+- A consulta de produção de 29/11 não encontrou conversa nem mensagem para o
+  E.164 informado no teste. Há uma conversa antiga com número semelhante e 58
+  mensagens, que não comprova a sincronização atual. O plugin ignora
+  intencionalmente o número configurado como `OPENCLAW_OPERATOR_E164`; o teste
+  precisa ser repetido com outro celular, que o usuário ainda não tem disponível.
+- A sessão `Ola tudo bem` vista na interface autenticada do Gateway registra a
+  troca de cortesia em 27/11, entre 11:20 e 11:24 BRT, sem oferta de ajuda na
+  primeira resposta. Ela ocorreu antes do commit `27147fe`, às 16:58 de 27/11,
+  que incluiu a regra de abertura; portanto, não é evidência de falha após essa
+  correção. A sessão interna `playbook-smoke-20261127-greeting` gerou “Opa! Como
+  posso te ajudar hoje?” em 11 segundos. Foi um smoke test do agente, sem envio
+  de WhatsApp.
 - O playbook no Git está na versão `2026.11.27.1` e instrui o agente a oferecer
-  ajuda já na primeira resposta a uma saudação. O CI consultado não publica os
-  arquivos do playbook no Gateway, então a versão carregada na VPS ainda não foi
-  verificada. O fluxo de rascunho CRM foi validado pela sessão autenticada do
-  DigiBusca: abertura, follow-up e orientação em 17 segundos, sem enviar nem
-  salvar mensagem automaticamente.
+  ajuda já na primeira resposta a uma saudação. O smoke test confirmou a
+  resposta desejada, mas não comprovou a versão efetivamente montada no
+  Gateway; o CI consultado não publica os arquivos do playbook. Não há indicação
+  de que seja necessário alterar o texto do playbook agora. O fluxo de rascunho
+  CRM foi validado pela sessão autenticada do DigiBusca: abertura, follow-up e
+  orientação em 17 segundos, sem enviar nem salvar mensagem automaticamente.
 - A migration `028_remove_legacy_ai_providers.sql` foi aplicada manualmente no
   Supabase de produção em 29/11. A primeira tentativa foi revertida por uma
   violação da constraint de `response_provider`; a versão corrigida preservou
   as 55 execuções históricas, removeu os valores e objetos legados e passou nas
   verificações. O histórico remoto `schema_migrations` continua divergente do
   conjunto numérico local; a execução manual não inseriu a migration 028 no
-  histórico. Não executar `supabase db push` até reconciliar as versões.
+  histórico. Uma leitura parcial associou `20261103155207` a
+  `011_whatsapp_reply_automation.sql`, `20261103155252` a
+  `012_whatsapp_automation_fk_indexes.sql`, `20261109160000` a
+  `014_whatsapp_automation_response_mode.sql` e `20261109163130` a
+  `015_whatsapp_automation_response_mode_safety_reset.sql`. A CLI e
+  `supabase/config.toml` não estão disponíveis neste checkout, e essa lista não
+  cobre todo o histórico. Não executar `supabase db push` nem reparar o
+  histórico antes de reconciliar todas as versões.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
@@ -115,8 +128,11 @@ limites nem iniciar uma campanha em massa.
    histórico do CRM. Se não aparecer, conferir os logs do hook sem registrar
    conteúdo de mensagens ou credenciais.
 3. Reconciliar o histórico remoto `schema_migrations` com as migrations locais
-   antes de voltar a usar a CLI. Manter respostas automáticas e prospecção
-   pausadas até a sincronização ser validada.
+   antes de voltar a usar a CLI. A CLI e `supabase/config.toml` não estão
+   disponíveis neste checkout. Quatro nomes já conferidos correspondem às
+   migrations locais 011, 012, 014 e 015; é uma correspondência parcial e não
+   autoriza reparar nem avançar o histórico. Manter respostas automáticas e
+   prospecção pausadas até a sincronização ser validada.
 
 ## Limite operacional da VPS
 
