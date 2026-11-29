@@ -33,6 +33,19 @@
   correção. A sessão interna `playbook-smoke-20261127-greeting` gerou “Opa! Como
   posso te ajudar hoje?” em 11 segundos. Foi um smoke test do agente, sem envio
   de WhatsApp.
+- A auditoria estática da ponte estreitou a hipótese para a conversa sem linha
+  no CRM: o hook só chama o backend quando reconhece o canal WhatsApp e o
+  remetente não é `OPENCLAW_OPERATOR_E164`. A checagem do operador retorna sem
+  bloquear o modelo; já uma recusa do backend retorna `handled: true`, então o
+  agente não produziria a resposta normal. Como o Cristhian respondeu e a
+  consulta não achou a linha, a inferência é que a ponte passou sem sincronizar
+  (canal não reconhecido ou remetente excluído como operador). A versão
+  `2026.11.6` do OpenClaw fornece `channel` e `senderId` ao evento
+  `before_dispatch`, e `channelId` e `senderId` ao contexto; a extensão local
+  lê esses campos [no contrato da versão](https://github.com/openclaw/openclaw/blob/v2026.11.6/src/plugins/hook-types.ts#L370-L397).
+  Ainda falta comparar o número testado ao operador configurado ou observar
+  essa ramificação no Gateway; não alterar o filtro do operador para contornar
+  a falta de outro celular.
 - O playbook no Git está na versão `2026.11.27.1` e instrui o agente a oferecer
   ajuda já na primeira resposta a uma saudação. O smoke test confirmou a
   resposta desejada, mas não comprovou a versão efetivamente montada no
