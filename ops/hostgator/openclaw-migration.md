@@ -57,16 +57,18 @@
   Supabase de produção em 29/11. A primeira tentativa foi revertida por uma
   violação da constraint de `response_provider`; a versão corrigida preservou
   as 55 execuções históricas, removeu os valores e objetos legados e passou nas
-  verificações. O histórico remoto `schema_migrations` continua divergente do
-  conjunto numérico local; a execução manual não inseriu a migration 028 no
-  histórico. Uma leitura parcial associou `20261103155207` a
-  `011_whatsapp_reply_automation.sql`, `20261103155252` a
-  `012_whatsapp_automation_fk_indexes.sql`, `20261109160000` a
-  `014_whatsapp_automation_response_mode.sql` e `20261109163130` a
-  `015_whatsapp_automation_response_mode_safety_reset.sql`. A CLI e
-  `supabase/config.toml` não estão disponíveis neste checkout, e essa lista não
-  cobre todo o histórico. Não executar `supabase db push` nem reparar o
-  histórico antes de reconciliar todas as versões.
+  verificações. Uma consulta somente de leitura ao `supabase_migrations.schema_migrations`
+  em 29/11 retornou exatamente quatro registros: `20261103155207
+  whatsapp_reply_automation`, `20261103155252 whatsapp_automation_fk_indexes`,
+  `20261109160000 whatsapp_automation_response_mode` e `20261109163130
+  whatsapp_automation_response_mode_safety_reset`, correspondentes às migrations
+  locais 011, 012, 014 e 015. As outras 24 migrations locais (001–010, 013 e
+  016–028) não aparecem no ledger; isso inclui versões cuja aplicação em
+  produção é relatada neste documento. A execução manual da 028 não inseriu uma
+  linha no histórico. A CLI e `supabase/config.toml` não estão disponíveis
+  neste checkout. Comparar o estado real do banco com cada migration ausente
+  antes de reparar o ledger; não executar `supabase db push` nem inserir linhas
+  por suposição.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
@@ -140,12 +142,13 @@ limites nem iniciar uma campanha em massa.
    número `OPENCLAW_OPERATOR_E164` e validar a conversa com o mesmo E.164 no
    histórico do CRM. Se não aparecer, conferir os logs do hook sem registrar
    conteúdo de mensagens ou credenciais.
-3. Reconciliar o histórico remoto `schema_migrations` com as migrations locais
-   antes de voltar a usar a CLI. A CLI e `supabase/config.toml` não estão
-   disponíveis neste checkout. Quatro nomes já conferidos correspondem às
-   migrations locais 011, 012, 014 e 015; é uma correspondência parcial e não
-   autoriza reparar nem avançar o histórico. Manter respostas automáticas e
-   prospecção pausadas até a sincronização ser validada.
+3. Comparar o estado real do banco com as 24 migrations locais ausentes do
+   ledger antes de voltar a usar a CLI. A consulta de 29/11 confirmou que só
+   existem quatro registros, correspondentes às migrations 011, 012, 014 e
+   015. A CLI e `supabase/config.toml` não estão disponíveis neste checkout;
+   não executar `supabase db push` nem preencher o histórico por suposição.
+   Manter respostas automáticas e prospecção pausadas até validar a
+   sincronização da conversa no CRM.
 
 ## Limite operacional da VPS
 
