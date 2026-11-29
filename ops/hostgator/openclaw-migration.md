@@ -1,20 +1,18 @@
 # Migração OpenBot → OpenClaw na VPS
 
-## Estado em 28/11/2026
+## Estado em 29/11/2026
 
 - OpenClaw `2026.11.6` e backend DigiBusca estão saudáveis na VPS; o backend
   publicado e o Worker informam a mesma revisão ativa.
 - O WhatsApp Web do OpenClaw está pareado, conectado e saudável, sem erro nem
   tentativas de reconexão. O Gateway continua sem porta pública e mantém seus
   dados em volumes persistentes.
-- O runtime OpenClaw está habilitado no backend. `digibusca-sync` está carregado
-  com os hooks `before_dispatch`, `message_sending` e `message_sent`, sem
-  diagnósticos. O hook de entrada usa o ponto global anterior à execução do
-  modelo para registrar e autorizar a conversa no backend.
-- Em 28/11, o plugin foi atualizado para a revisão `9b2311c` e recarregado na
-  geração 3 do Gateway. Os cinco hooks estão carregados. O Gateway aceita
-  sessões isoladas `digibusca-outreach:` com `deliver: false`; o prefixo padrão
-  `hook:` permanece autorizado. O endpoint de saúde retornou HTTP 200.
+- O runtime OpenClaw está habilitado no backend. A extensão `digibusca-sync` do
+  commit `48fc0ba` está carregada na geração 4 do Gateway. O plugin registra
+  cinco hooks, incluindo `before_dispatch`, que envia mensagens de contatos à
+  ponte antes do despacho normal do modelo. O Gateway aceita sessões isoladas
+  `digibusca-outreach:` com `deliver: false`; o prefixo padrão `hook:` permanece
+  autorizado. O endpoint de saúde retornou HTTP 200.
 - As variáveis e flags diretas de Gemini/OpenBot foram removidas do ambiente do
   backend e o container foi recriado pela publicação do CI, permanecendo
   saudável. A configuração do modelo que o OpenClaw usa internamente foi
@@ -23,12 +21,26 @@
   endpoint retorna HTTP 410. O PostgreSQL legado da Evolution permanece ligado
   somente porque o backup diário o usa para criar o dump criptografado; volumes
   antigos foram preservados.
-- Uma conversa iniciada por um segundo telefone confirmou que o hook corrigido
-  recebe a mensagem e o Cristhian responde pelo WhatsApp. Ainda falta conferir
-  que essa conversa e as respostas aparecem no histórico do DigiBusca.
-- A extensão do OpenClaw já está preparada para o rascunho assíncrono do CRM;
-  falta disparar uma solicitação pela sessão autenticada do DigiBusca e conferir
-  o resultado. A geração usa sessão isolada e não entrega mensagens ao WhatsApp.
+- Em 29/11, o teste de WhatsApp recebeu resposta do Cristhian, mas a consulta de
+  produção não encontrou conversa nem mensagem com o E.164 exato do remetente.
+  Há uma conversa antiga com número semelhante e 58 mensagens, que não comprova
+  a sincronização do teste atual. O plugin ignora intencionalmente o número
+  configurado como `OPENCLAW_OPERATOR_E164`; a versão ativa do playbook também
+  precisa ser conferida, pois a resposta observada não ofereceu ajuda na
+  abertura, apesar dessa regra já existir no repositório.
+- O playbook no Git está na versão `2026.11.27.1` e instrui o agente a oferecer
+  ajuda já na primeira resposta a uma saudação. O CI consultado não publica os
+  arquivos do playbook no Gateway, então a versão carregada na VPS ainda não foi
+  verificada. O fluxo de rascunho CRM foi validado pela sessão autenticada do
+  DigiBusca: abertura, follow-up e orientação em 17 segundos, sem enviar nem
+  salvar mensagem automaticamente.
+- A migration `028_remove_legacy_ai_providers.sql` foi aplicada manualmente no
+  Supabase de produção em 29/11. A primeira tentativa foi revertida por uma
+  violação da constraint de `response_provider`; a versão corrigida preservou
+  as 55 execuções históricas, removeu os valores e objetos legados e passou nas
+  verificações. O histórico remoto `schema_migrations` continua divergente do
+  conjunto numérico local; a execução manual não inseriu a migration 028 no
+  histórico. Não executar `supabase db push` até reconciliar as versões.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
@@ -91,16 +103,20 @@ Gateway e a VPS não ficam expostos na internet. O backend valida conta, fila,
 opt-out, janela e limites; uma mensagem de cliente não pode ampliar esses
 limites nem iniciar uma campanha em massa.
 
-## Verificação pendente
+## Próximas verificações
 
-1. Aplicar a migration `028_remove_legacy_ai_providers.sql` no Supabase de
-   produção. A VPS não possui credencial SQL/Management API e o Chrome conectado
-   não estava acessível por controle remoto durante esta execução.
-2. Pela sessão autenticada do DigiBusca, gerar um rascunho CRM via OpenClaw e
-   conferir a conversa de teste no histórico. A entrega ao WhatsApp permanece
-   desativada neste fluxo.
-3. Manter a prospecção pausada, a API Evolution parada e os volumes antigos
-   preservados para rollback.
+1. Conferir no Gateway se os arquivos montados correspondem à versão
+   `2026.11.27.1` do repositório. Se estiverem desatualizados, publicar juntos
+   `AGENTS.md`, `SOUL.md`, `PLAYBOOK_VERSION` e `PLAYBOOK_CHANGELOG.md`, recriar
+   somente o Gateway para atualizar os mounts de arquivo e verificar a versão
+   antes de um novo teste de saudação.
+2. Quando houver outro celular disponível, confirmar que o remetente não é o
+   número `OPENCLAW_OPERATOR_E164` e validar a conversa com o mesmo E.164 no
+   histórico do CRM. Se não aparecer, conferir os logs do hook sem registrar
+   conteúdo de mensagens ou credenciais.
+3. Reconciliar o histórico remoto `schema_migrations` com as migrations locais
+   antes de voltar a usar a CLI. Manter respostas automáticas e prospecção
+   pausadas até a sincronização ser validada.
 
 ## Limite operacional da VPS
 
