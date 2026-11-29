@@ -30,6 +30,11 @@ update public.whatsapp_automation_runs
  where response_provider in ('gemini', 'openbot', 'digibot_agent')
    and status = 'processing';
 
+-- Keep historical runs while removing provider names that the new check rejects.
+update public.whatsapp_automation_runs
+   set response_provider = null
+ where response_provider in ('gemini', 'openbot', 'digibot_agent');
+
 drop index if exists public.whatsapp_automation_runs_openbot_client_message_idx;
 drop index if exists public.whatsapp_automation_runs_openbot_pending_idx;
 
