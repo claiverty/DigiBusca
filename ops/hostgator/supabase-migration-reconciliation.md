@@ -37,18 +37,22 @@ revisar os resultados com a migration correspondente.
 | 021 `whatsapp_ai_provider_connections` | Conexões de IA e secrets Vault intermediários | Tabela/funções e secrets legados foram removidos pela 028; as conexões de Google Calendar continuam usando Vault. |
 | 022 `openclaw_cristhian_runtime` | Autorização do titular separada do consentimento; reserva de cota por usuário; funções OpenClaw | 27 leads autorizados pelo titular, zero marcadores legados e ACLs finais observados. Não reclassificar autorização do titular como consentimento do destinatário. |
 | 023 `google_calendar_meet_integration` | Tabelas protegidas, funções de OAuth/Calendar e Vault | Tabelas, Vault e grants de funções foram observados; não consultar valores secretos durante a auditoria. |
-| 024 `whatsapp_prospecting_contact_review` | Pausa de segurança, revisão de identidade, OpenClaw exclusivo e liquidação da fila | Revisão, transporte e corpo das funções foram conferidos; reset reaplicado: zero perfis/configurações ativos e zero itens pendentes. A função trigger ainda tinha `EXECUTE` público. |
+| 024 `whatsapp_prospecting_contact_review` | Pausa de segurança, revisão de identidade, OpenClaw exclusivo e liquidação da fila | Revisão, transporte e corpo das funções foram conferidos; reset reaplicado: zero perfis/configurações ativos e zero itens pendentes. A auditoria detectou `EXECUTE` público na função trigger; a migration 029 foi aplicada manualmente e a função agora retorna `false` para `anon`, `authenticated` e `service_role`. O trigger continua instalado. |
 | 025 `idempotent_lead_follow_up` | Função de follow-up idempotente restrita ao backend | Assinatura e ACL `service_role` observadas; confirmar o corpo pelo SQL Editor antes de reparar o ledger. |
 | 026 `atomic_openclaw_prospecting_settlement` | Liquidação atômica, idempotente e vinculada à autorização de envio | Corpo, assinatura e ACL `service_role` foram conferidos; sem disparo de prospecção na auditoria. |
 | 027 `openclaw_readiness_permissions` | `service_role` lê somente `lead_interactions.whatsapp_message_id` | Grant específico da coluna foi observado; não ampliar o grant para a tabela inteira. |
 | 028 `remove_legacy_ai_providers` | Sem objetos/valores Gemini/OpenBot e com histórico preservado | Objetos legados ausentes, nenhum valor de provedor antigo e 55 execuções históricas preservadas. A aplicação foi manual, sem registrar no ledger. |
 
-## Migration local pendente
+## Migration 029 aplicada fora do ledger
 
 A migration `029_restrict_contact_review_trigger_function.sql` revoga
 `EXECUTE` de `PUBLIC`, `anon` e `authenticated` na função trigger da 024. Ela
-foi adicionada depois da auditoria e ainda não foi aplicada em produção. Depois
-de recuperar um canal SQL, aplicar essa revogação e verificar a ACL efetiva.
+foi aplicada manualmente no SQL Editor de produção em 29/11/2026. A consulta
+posterior confirmou `has_function_privilege = false` para `anon`,
+`authenticated` e `service_role`; o trigger de revisão continua presente. A
+execução não adicionou registro ao ledger, que continua contendo apenas as
+versões correspondentes a 011, 012, 014 e 015. Não executar `db push` nem
+registrar 029 isoladamente antes de concluir a reconciliação do histórico.
 
 ## Critério para reparar o histórico
 
@@ -57,5 +61,6 @@ de recuperar um canal SQL, aplicar essa revogação e verificar a ACL efetiva.
    estado final já não preserva, em especial 002, 016, 019, 021 e 028.
 3. Reparar somente os registros comprovadamente já aplicados, usando versões
    aceitas pela CLI e nomes que correspondam às migrations locais.
-4. Confirmar a listagem local/remota antes de qualquer `db push`; só então
-   aplicar pendências intencionais, incluindo 029.
+4. Confirmar a listagem local/remota antes de voltar a usar `db push`; registrar
+   apenas migrations cuja aplicação esteja comprovada e não reaplicar a 029,
+   já executada manualmente em produção.

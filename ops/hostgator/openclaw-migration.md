@@ -106,16 +106,18 @@
   `public.enforce_whatsapp_prospecting_contact_review()` ainda tinha execução
   concedida por padrão a `PUBLIC`. Criei a migration local
   `029_restrict_contact_review_trigger_function.sql` para revogar essa
-  execução de `PUBLIC`, `anon` e `authenticated`. Ela ainda não foi aplicada
-  em produção; o acesso disponível não permite DDL e o ledger segue sem
-  reconciliação.
+  execução de `PUBLIC`, `anon` e `authenticated`. Apliquei a revogação pelo SQL
+  Editor do Supabase de produção em 29/11. A verificação confirmou execução
+  efetiva negada a `anon`, `authenticated` e `service_role`; o trigger segue
+  instalado. A mudança manual não criou entrada no ledger, que continua com
+  quatro versões (011, 012, 014 e 015).
 - Essa auditoria comprova o estado final observado e indicadores agregados,
   mas não a ordem em que as migrations foram executadas nem todas as
   transformações históricas. O ledger ainda tem quatro registros (011, 012,
   014 e 015); 24 migrations locais permanecem ausentes. Não preencher o ledger
   por suposição nem executar `supabase db push` antes da reconciliação
-  migration por migration. A migration 029 recém-criada também está pendente
-  de aplicação.
+  migration por migration. A migration 029 foi executada manualmente, mas
+  continua sem registro no ledger.
 - A fila de prospecção não foi acionada por esta implantação. Ela respeita os
   dias úteis, a janela das 9h às 14h (`America/Sao_Paulo`), os limites e os
   consentimentos já registrados.
